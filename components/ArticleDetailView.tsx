@@ -114,11 +114,46 @@ export default function ArticleDetailView({
   const [activeImage, setActiveImage] = useState<string>(
     () => resolveImageForColour(defaultColourName) || allImages[0] || article.main_image
   );
+  const [showAllMedia, setShowAllMedia] = useState(false);
   const [zoomOpen, setZoomOpen] = useState(false);
 
-  // When user selects a colour variant, switch to its photo or fall back to main_image
+  // Compile media specifically belonging to the currently selected variant (multiple photos & videos)
+  const variantMedia = React.useMemo(() => {
+    if (!selectedColour) return [];
+    const targetLower = selectedColour.trim().toLowerCase();
+    const list: string[] = [];
+
+    const colMatch = article.colours?.find(
+      (c) => c.name.trim().toLowerCase() === targetLower
+    );
+    if (colMatch?.image_url && !list.includes(colMatch.image_url)) {
+      list.push(colMatch.image_url);
+    }
+
+    if (article.images) {
+      for (const img of article.images) {
+        if (
+          img.colour_name &&
+          img.colour_name.trim().toLowerCase() === targetLower &&
+          !list.includes(img.image_url)
+        ) {
+          list.push(img.image_url);
+        }
+      }
+    }
+
+    return list;
+  }, [selectedColour, article.colours, article.images]);
+
+  const displayedMedia = React.useMemo(() => {
+    if (showAllMedia || variantMedia.length === 0) return allImages;
+    return variantMedia;
+  }, [showAllMedia, variantMedia, allImages]);
+
+  // When user selects a colour variant, switch to its photos/videos immediately
   const handleSelectColour = (colourName: string) => {
     setSelectedColour(colourName);
+    setShowAllMedia(false);
     setActiveImage(resolveImageForColour(colourName));
   };
 
@@ -216,48 +251,71 @@ export default function ArticleDetailView({
               )}
             </div>
 
-            {/* Thumbnail Navigation (Photos & Videos) */}
-            {allImages.length > 1 && (
-              <div className="flex items-center gap-3 overflow-x-auto pb-2">
-                {allImages.map((mediaUrl, i) => {
-                  const isVid = isVideoUrl(mediaUrl);
-                  return (
+            {/* Thumbnail Navigation (Photos & Videos for Selected Variant) */}
+            {(displayedMedia.length > 1 || (variantMedia.length > 0 && allImages.length > variantMedia.length)) && (
+              <div className="space-y-2">
+                {variantMedia.length > 0 && allImages.length > variantMedia.length && (
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-semibold text-[#5E524B]">
+                      {showAllMedia
+                        ? `All Gallery Media (${allImages.length})`
+                        : `${selectedColour} Media (${variantMedia.length})`}
+                    </span>
                     <button
-                      key={i}
                       type="button"
-                      onClick={() => setActiveImage(mediaUrl)}
-                      className={`relative w-20 h-24 rounded-lg overflow-hidden border-2 transition-all flex-shrink-0 bg-[#FFFDF9] ${
-                        activeImage === mediaUrl
-                          ? 'border-[#D9383A] ring-2 ring-[#D9383A]/30 scale-105'
-                          : 'border-[#E5DED5] opacity-70 hover:opacity-100'
-                      }`}
+                      onClick={() => setShowAllMedia((v) => !v)}
+                      className="font-bold uppercase tracking-wider text-[#D9383A] hover:underline"
                     >
-                      {isVid ? (
-                        <>
-                          <video
-                            src={mediaUrl}
-                            muted
-                            playsInline
-                            preload="metadata"
-                            className="w-full h-full object-cover bg-black"
-                          />
-                          <span className="absolute inset-0 flex items-center justify-center bg-black/30">
-                            <span className="w-7 h-7 rounded-full bg-white/90 text-[#1C1512] flex items-center justify-center shadow">
-                              <Play size={13} className="ml-0.5 fill-current" />
-                            </span>
-                          </span>
-                        </>
-                      ) : (
-                        <Image
-                          src={mediaUrl}
-                          alt={`Thumbnail ${i + 1}`}
-                          fill
-                          className="object-cover p-1"
-                        />
-                      )}
+                      {showAllMedia
+                        ? `Show Only ${selectedColour} (${variantMedia.length})`
+                        : `View All Variants (${allImages.length})`}
                     </button>
-                  );
-                })}
+                  </div>
+                )}
+
+                {displayedMedia.length > 1 && (
+                  <div className="flex items-center gap-3 overflow-x-auto pb-2">
+                    {displayedMedia.map((mediaUrl, i) => {
+                      const isVid = isVideoUrl(mediaUrl);
+                      return (
+                        <button
+                          key={`${mediaUrl}-${i}`}
+                          type="button"
+                          onClick={() => setActiveImage(mediaUrl)}
+                          className={`relative w-20 h-24 rounded-lg overflow-hidden border-2 transition-all flex-shrink-0 bg-[#FFFDF9] ${
+                            activeImage === mediaUrl
+                              ? 'border-[#D9383A] ring-2 ring-[#D9383A]/30 scale-105'
+                              : 'border-[#E5DED5] opacity-70 hover:opacity-100'
+                          }`}
+                        >
+                          {isVid ? (
+                            <>
+                              <video
+                                src={mediaUrl}
+                                muted
+                                playsInline
+                                preload="metadata"
+                                className="w-full h-full object-cover bg-black"
+                              />
+                              <span className="absolute inset-0 flex items-center justify-center bg-black/30">
+                                <span className="w-7 h-7 rounded-full bg-white/90 text-[#1C1512] flex items-center justify-center shadow">
+                                  <Play size={13} className="ml-0.5 fill-current" />
+                                </span>
+                              </span>
+                            </>
+                          ) : (
+                            <Image
+                              src={mediaUrl}
+                              alt={`Thumbnail ${i + 1}`}
+                              fill
+                              className="object-cover p-1"
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
           </div>

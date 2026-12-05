@@ -1158,40 +1158,48 @@ export async function saveArticle(data: any): Promise<{ success: boolean; articl
 
         const imageRows: any[] = [];
         let idx = 1;
-        const insertedUrls = new Set<string>();
+        const insertedKeys = new Set<string>();
 
         if (Array.isArray(data.images)) {
           for (const img of data.images) {
             if (img.image_url?.trim()) {
               const url = img.image_url.trim();
-              imageRows.push({
-                id: `img-${articleId}-${idx}`,
-                article_id: articleId,
-                image_url: url,
-                display_order: idx,
-                colour_name: img.colour_name?.trim() || null,
-                is_primary: idx === 1,
-              });
-              insertedUrls.add(url);
-              idx++;
+              const colourName = img.colour_name?.trim() || null;
+              const dedupeKey = `${url}::${(colourName || '').toLowerCase()}`;
+              if (!insertedKeys.has(dedupeKey)) {
+                imageRows.push({
+                  id: `img-${articleId}-${idx}`,
+                  article_id: articleId,
+                  image_url: url,
+                  display_order: idx,
+                  colour_name: colourName,
+                  is_primary: idx === 1,
+                });
+                insertedKeys.add(dedupeKey);
+                idx++;
+              }
             }
           }
         }
 
         if (Array.isArray(data.colours)) {
           for (const col of data.colours) {
-            if (col.image_url?.trim() && col.name?.trim() && !insertedUrls.has(col.image_url.trim())) {
+            if (col.image_url?.trim() && col.name?.trim()) {
               const url = col.image_url.trim();
-              imageRows.push({
-                id: `img-${articleId}-${idx}`,
-                article_id: articleId,
-                image_url: url,
-                display_order: idx,
-                colour_name: col.name.trim(),
-                is_primary: idx === 1,
-              });
-              insertedUrls.add(url);
-              idx++;
+              const colourName = col.name.trim();
+              const dedupeKey = `${url}::${colourName.toLowerCase()}`;
+              if (!insertedKeys.has(dedupeKey)) {
+                imageRows.push({
+                  id: `img-${articleId}-${idx}`,
+                  article_id: articleId,
+                  image_url: url,
+                  display_order: idx,
+                  colour_name: colourName,
+                  is_primary: idx === 1,
+                });
+                insertedKeys.add(dedupeKey);
+                idx++;
+              }
             }
           }
         }
@@ -1338,40 +1346,48 @@ export async function saveArticle(data: any): Promise<{ success: boolean; articl
           VALUES (?, ?, ?, ?, ?, ?)
         `);
         let idx = 1;
-        const insertedUrls = new Set<string>();
+        const insertedKeys = new Set<string>();
 
         if (Array.isArray(data.images)) {
           for (const img of data.images) {
             if (img.image_url) {
               const url = img.image_url.trim();
-              insImage.run(
-                `img-${articleId}-${idx}`,
-                articleId,
-                url,
-                idx,
-                img.colour_name?.trim() || null,
-                idx === 1 ? 1 : 0
-              );
-              insertedUrls.add(url);
-              idx++;
+              const colourName = img.colour_name?.trim() || null;
+              const dedupeKey = `${url}::${(colourName || '').toLowerCase()}`;
+              if (!insertedKeys.has(dedupeKey)) {
+                insImage.run(
+                  `img-${articleId}-${idx}`,
+                  articleId,
+                  url,
+                  idx,
+                  colourName,
+                  idx === 1 ? 1 : 0
+                );
+                insertedKeys.add(dedupeKey);
+                idx++;
+              }
             }
           }
         }
 
         if (Array.isArray(data.colours)) {
           for (const col of data.colours) {
-            if (col.image_url && col.name && !insertedUrls.has(col.image_url.trim())) {
+            if (col.image_url && col.name) {
               const url = col.image_url.trim();
-              insImage.run(
-                `img-${articleId}-${idx}`,
-                articleId,
-                url,
-                idx,
-                col.name.trim(),
-                idx === 1 ? 1 : 0
-              );
-              insertedUrls.add(url);
-              idx++;
+              const colourName = col.name.trim();
+              const dedupeKey = `${url}::${colourName.toLowerCase()}`;
+              if (!insertedKeys.has(dedupeKey)) {
+                insImage.run(
+                  `img-${articleId}-${idx}`,
+                  articleId,
+                  url,
+                  idx,
+                  colourName,
+                  idx === 1 ? 1 : 0
+                );
+                insertedKeys.add(dedupeKey);
+                idx++;
+              }
             }
           }
         }

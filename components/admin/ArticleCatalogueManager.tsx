@@ -286,47 +286,62 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
     }
   };
 
-  // Handle Image File Upload specifically for a Colour
+  // Handle Multiple Photos & Videos Upload for a Single Colour Variant
   const handleColourImageUpload = async (e: React.ChangeEvent<HTMLInputElement>, colIdx: number) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
 
+    const files = Array.from(fileList);
     setUploadingColourIdx(colIdx);
+    setUploadProgress(`Uploading 1/${files.length}...`);
+
     try {
-      const uploadedUrl = await uploadSingleMediaFile(file);
-      if (uploadedUrl && editingArticle?.colours) {
-        const newCols = [...editingArticle.colours];
-        const currentColourName = newCols[colIdx]?.name?.trim() || '';
-        newCols[colIdx] = {
-          ...newCols[colIdx],
-          image_url: uploadedUrl,
-        };
-
-        const existingImgs = editingArticle.images || [];
-        const hasImg = existingImgs.some((img) => img.image_url === uploadedUrl);
-        const updatedImgs = hasImg
-          ? existingImgs.map((img) =>
-              img.image_url === uploadedUrl ? { ...img, colour_name: currentColourName } : img
-            )
-          : [
-              ...existingImgs,
-              {
-                image_url: uploadedUrl,
-                colour_name: currentColourName,
-                display_order: existingImgs.length + 1,
-              },
-            ];
-
-        setEditingArticle({
-          ...editingArticle,
-          colours: newCols,
-          images: updatedImgs,
-        });
+      const uploadedUrls: string[] = [];
+      for (let i = 0; i < files.length; i++) {
+        setUploadProgress(`Uploading ${i + 1}/${files.length}: ${files[i].name}`);
+        const url = await uploadSingleMediaFile(files[i]);
+        uploadedUrls.push(url);
       }
+
+      setEditingArticle((prev) => {
+        if (!prev?.colours) return prev;
+        const newCols = [...prev.colours];
+        const targetCol = newCols[colIdx];
+        if (!targetCol) return prev;
+
+        const currentColourName = targetCol.name?.trim() || '';
+        const firstImage = uploadedUrls.find((u) => !isVideoUrl(u));
+        if (!targetCol.image_url && firstImage) {
+          newCols[colIdx] = { ...targetCol, image_url: firstImage };
+        }
+
+        const existingImgs = [...(prev.images || [])];
+        for (const uploadedUrl of uploadedUrls) {
+          const matchIdx = existingImgs.findIndex(
+            (img) =>
+              img.image_url === uploadedUrl &&
+              (img.colour_name || '').toLowerCase() === currentColourName.toLowerCase()
+          );
+          if (matchIdx === -1) {
+            existingImgs.push({
+              image_url: uploadedUrl,
+              colour_name: currentColourName || null,
+              display_order: existingImgs.length + 1,
+            });
+          }
+        }
+
+        return {
+          ...prev,
+          colours: newCols,
+          images: existingImgs,
+        };
+      });
     } catch (err: any) {
       alert(`Upload error: ${err.message}`);
     } finally {
       setUploadingColourIdx(null);
+      setUploadProgress('');
       e.target.value = '';
     }
   };
@@ -1133,95 +1148,255 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
                               </div>
                             </div>
 
-                            {/* Bottom row: Image Against Colour */}
-                            <div className="flex items-center gap-3 pt-2.5 border-t border-[#E5DED5]/80 bg-white/60 p-2.5 rounded-lg">
-                              {/* Thumbnail preview */}
-                              <div className="relative w-14 h-16 rounded-lg overflow-hidden bg-white border border-[#E5DED5] flex-shrink-0 flex items-center justify-center">
-                                {col.image_url ? (
-                                  <Image
-                                    src={col.image_url}
-                                    alt={col.name || 'Colour preview'}
-                                    fill
-                                    className="object-cover"
-                                  />
-                                ) : (
-                                  <span className="text-[9px] text-[#8C827A] font-semibold text-center leading-tight px-1">
-                                    No Image Assigned
-                                  </span>
-                                )}
-                              </div>
+                            {/* Bottom section: Multiple Photos & Videos for this Variant */}
+                            {(() => {
+                              const colNameClean = col.name?.trim().toLowerCase() || '';
+                              const variantMedia = (editingArticle.images || []).filter(
+                                (img) => colNameClean && (img.colour_name || '').trim().toLowerCase() === colNameClean
+                              );
+                              if (
+                                col.image_url &&
+                                !variantMedia.some((m) => m.image_url === col.image_url)
+                              ) {
+                                variantMedia.unshift({
+                                  image_url: col.image_url,
+                                  colour_name: col.name,
+                                  display_order: 0,
+                                });
+                              }
 
-                              {/* Upload and URL input */}
-                              <div className="flex-1 space-y-1.5">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-[#1C1512] hover:bg-[#D9383A] text-white text-[10px] font-bold uppercase tracking-wider transition-colors shadow-xs">
-                                    <Upload size={12} />
-                                    <span>
-                                      {uploadingColourIdx === idx 
-                                        ? 'Uploading...' 
-                                        : col.image_url 
-                                          ? 'Change Colour Photo' 
-                                          : 'Upload Image for this Colour'}
-                                    </span>
+                              return (
+                                <div className="space-y-3 pt-3 border-t border-[#E5DED5]/80 bg-white/70 p-3 rounded-lg">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#1C1512] block">
+                                        Variant Photos &amp; Videos ({variantMedia.length})
+                                      </span>
+                                      <span className="text-[10px] text-[#8C827A]">
+                                        Upload multiple photos &amp; videos for {col.name || 'this variant'}.
+                                      </span>
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#1C1512] hover:bg-[#D9383A] text-white text-[10px] font-bold uppercase tracking-wider transition-colors shadow-xs">
+                                        <Upload size={12} />
+                                        <span>
+                                          {uploadingColourIdx === idx
+                                            ? (uploadProgress || 'Uploading...')
+                                            : '+ Upload Photos / Videos'}
+                                        </span>
+                                        <input
+                                          type="file"
+                                          accept="image/*,video/mp4,video/webm,video/quicktime,video/ogg"
+                                          multiple
+                                          disabled={uploadingColourIdx === idx}
+                                          onChange={(e) => handleColourImageUpload(e, idx)}
+                                          className="hidden"
+                                        />
+                                      </label>
+
+                                      {/* Link from existing gallery media */}
+                                      {editingArticle.images && editingArticle.images.length > 0 && (
+                                        <select
+                                          value=""
+                                          onChange={(e) => {
+                                            const chosenUrl = e.target.value;
+                                            if (!chosenUrl) return;
+                                            const existingImgs = [...(editingArticle.images || [])];
+                                            const alreadyLinked = existingImgs.some(
+                                              (img) =>
+                                                img.image_url === chosenUrl &&
+                                                (img.colour_name || '').trim().toLowerCase() === colNameClean
+                                            );
+                                            if (!alreadyLinked) {
+                                              existingImgs.push({
+                                                image_url: chosenUrl,
+                                                colour_name: col.name?.trim() || null,
+                                                display_order: existingImgs.length + 1,
+                                              });
+                                            }
+                                            const newCols = [...(editingArticle.colours || [])];
+                                            if (!newCols[idx].image_url && !isVideoUrl(chosenUrl)) {
+                                              newCols[idx] = { ...newCols[idx], image_url: chosenUrl };
+                                            }
+                                            setEditingArticle({
+                                              ...editingArticle,
+                                              colours: newCols,
+                                              images: existingImgs,
+                                            });
+                                          }}
+                                          className="text-[10px] font-semibold px-2 py-1 rounded border border-[#E5DED5] bg-white text-[#5E524B] outline-none"
+                                        >
+                                          <option value="">+ Link from gallery...</option>
+                                          {editingArticle.images.map((img, i) => (
+                                            <option key={i} value={img.image_url}>
+                                              {isVideoUrl(img.image_url) ? 'Video' : 'Photo'} {i + 1}{' '}
+                                              {img.colour_name ? `(${img.colour_name})` : ''}
+                                            </option>
+                                          ))}
+                                        </select>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  {/* Add URL directly to this variant */}
+                                  <div className="flex items-center gap-2">
                                     <input
-                                      type="file"
-                                      accept="image/*"
-                                      disabled={uploadingColourIdx === idx}
-                                      onChange={(e) => handleColourImageUpload(e, idx)}
-                                      className="hidden"
+                                      type="text"
+                                      placeholder="Or paste photo / video URL and press Enter or click Add..."
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter') {
+                                          e.preventDefault();
+                                          const input = e.currentTarget;
+                                          const url = input.value.trim();
+                                          if (!url) return;
+                                          const newCols = [...(editingArticle.colours || [])];
+                                          if (!newCols[idx].image_url && !isVideoUrl(url)) {
+                                            newCols[idx] = { ...newCols[idx], image_url: url };
+                                          }
+                                          const existingImgs = [...(editingArticle.images || [])];
+                                          existingImgs.push({
+                                            image_url: url,
+                                            colour_name: col.name?.trim() || null,
+                                            display_order: existingImgs.length + 1,
+                                          });
+                                          setEditingArticle({
+                                            ...editingArticle,
+                                            colours: newCols,
+                                            images: existingImgs,
+                                          });
+                                          input.value = '';
+                                        }
+                                      }}
+                                      id={`variant-url-input-${idx}`}
+                                      className="flex-1 px-2.5 py-1.5 rounded border border-[#E5DED5] bg-white text-[11px] text-[#1C1512] outline-none focus:border-[#1C1512]"
                                     />
-                                  </label>
-
-                                  {col.image_url && (
                                     <button
                                       type="button"
                                       onClick={() => {
+                                        const input = document.getElementById(`variant-url-input-${idx}`) as HTMLInputElement | null;
+                                        const url = input?.value.trim();
+                                        if (!url || !input) return;
                                         const newCols = [...(editingArticle.colours || [])];
-                                        newCols[idx] = { ...newCols[idx], image_url: null };
-                                        setEditingArticle({ ...editingArticle, colours: newCols });
-                                      }}
-                                      className="text-[10px] font-bold text-[#8C827A] hover:text-[#D9383A] hover:underline"
-                                    >
-                                      Remove Photo
-                                    </button>
-                                  )}
-
-                                  {/* Select from existing gallery images if available */}
-                                  {editingArticle.images && editingArticle.images.length > 0 && (
-                                    <select
-                                      value=""
-                                      onChange={(e) => {
-                                        if (e.target.value) {
-                                          const newCols = [...(editingArticle.colours || [])];
-                                          newCols[idx] = { ...newCols[idx], image_url: e.target.value };
-                                          setEditingArticle({ ...editingArticle, colours: newCols });
+                                        if (!newCols[idx].image_url && !isVideoUrl(url)) {
+                                          newCols[idx] = { ...newCols[idx], image_url: url };
                                         }
+                                        const existingImgs = [...(editingArticle.images || [])];
+                                        existingImgs.push({
+                                          image_url: url,
+                                          colour_name: col.name?.trim() || null,
+                                          display_order: existingImgs.length + 1,
+                                        });
+                                        setEditingArticle({
+                                          ...editingArticle,
+                                          colours: newCols,
+                                          images: existingImgs,
+                                        });
+                                        input.value = '';
                                       }}
-                                      className="text-[10px] font-semibold px-2 py-1 rounded border border-[#E5DED5] bg-white text-[#5E524B] outline-none"
+                                      className="px-2.5 py-1.5 rounded border border-[#1C1512] text-[#1C1512] hover:bg-[#1C1512] hover:text-white text-[10px] font-bold uppercase tracking-wider transition-colors"
                                     >
-                                      <option value="">Or pick from gallery...</option>
-                                      {editingArticle.images.map((img, i) => (
-                                        <option key={i} value={img.image_url}>
-                                          Gallery Photo {i + 1} {img.colour_name ? `(${img.colour_name})` : ''}
-                                        </option>
-                                      ))}
-                                    </select>
+                                      Add URL
+                                    </button>
+                                  </div>
+
+                                  {/* Variant Media Grid */}
+                                  {variantMedia.length > 0 ? (
+                                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5 pt-1">
+                                      {variantMedia.map((media, mIdx) => {
+                                        const isVid = isVideoUrl(media.image_url);
+                                        const isPrimaryForVariant = col.image_url === media.image_url;
+                                        return (
+                                          <div
+                                            key={`${media.image_url}-${mIdx}`}
+                                            className="relative rounded-lg overflow-hidden bg-white border border-[#E5DED5] p-1 space-y-1"
+                                          >
+                                            <div className="relative aspect-square rounded overflow-hidden bg-[#FAF7F2]">
+                                              {isVid ? (
+                                                <>
+                                                  <video
+                                                    src={media.image_url}
+                                                    muted
+                                                    playsInline
+                                                    preload="metadata"
+                                                    className="w-full h-full object-cover bg-black"
+                                                  />
+                                                  <span className="absolute bottom-1 left-1 inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-black/80 text-white text-[8px] font-bold uppercase">
+                                                    <Film size={9} className="text-[#C5A880]" />
+                                                    Video
+                                                  </span>
+                                                </>
+                                              ) : (
+                                                <Image
+                                                  src={media.image_url}
+                                                  alt={col.name || 'Variant photo'}
+                                                  fill
+                                                  className="object-cover"
+                                                />
+                                              )}
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  const nextImgs = (editingArticle.images || []).filter(
+                                                    (img) =>
+                                                      !(
+                                                        img.image_url === media.image_url &&
+                                                        (img.colour_name || '').trim().toLowerCase() === colNameClean
+                                                      )
+                                                  );
+                                                  const newCols = [...(editingArticle.colours || [])];
+                                                  if (newCols[idx].image_url === media.image_url) {
+                                                    const nextPrimary = nextImgs.find(
+                                                      (img) =>
+                                                        (img.colour_name || '').trim().toLowerCase() === colNameClean &&
+                                                        !isVideoUrl(img.image_url)
+                                                    );
+                                                    newCols[idx] = {
+                                                      ...newCols[idx],
+                                                      image_url: nextPrimary?.image_url || null,
+                                                    };
+                                                  }
+                                                  setEditingArticle({
+                                                    ...editingArticle,
+                                                    colours: newCols,
+                                                    images: nextImgs,
+                                                  });
+                                                }}
+                                                className="absolute top-1 right-1 p-1 rounded-full bg-black/65 text-white hover:bg-[#D9383A] transition-colors z-10"
+                                                title="Remove from this variant"
+                                              >
+                                                <X size={10} />
+                                              </button>
+                                            </div>
+                                            {!isVid && (
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  const newCols = [...(editingArticle.colours || [])];
+                                                  newCols[idx] = { ...newCols[idx], image_url: media.image_url };
+                                                  setEditingArticle({ ...editingArticle, colours: newCols });
+                                                }}
+                                                className={`w-full py-0.5 rounded text-[9px] font-bold uppercase tracking-wider border ${
+                                                  isPrimaryForVariant
+                                                    ? 'border-[#D9383A] bg-[#FAF0E6] text-[#D9383A]'
+                                                    : 'border-[#E5DED5] bg-[#FAF7F2] text-[#5E524B] hover:text-[#1C1512]'
+                                                }`}
+                                              >
+                                                {isPrimaryForVariant ? 'Primary' : 'Set Primary'}
+                                              </button>
+                                            )}
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  ) : (
+                                    <div className="p-3 rounded-lg border border-dashed border-[#E5DED5] text-center text-[11px] text-[#8C827A]">
+                                      No photos or videos assigned to this variant yet. Upload multiple files above.
+                                    </div>
                                   )}
                                 </div>
-
-                                <input
-                                  type="text"
-                                  value={col.image_url || ''}
-                                  onChange={(e) => {
-                                    const newCols = [...(editingArticle.colours || [])];
-                                    newCols[idx] = { ...newCols[idx], image_url: e.target.value.trim() || null };
-                                    setEditingArticle({ ...editingArticle, colours: newCols });
-                                  }}
-                                  placeholder="Or paste image URL (e.g. /uploads/bag_cognac.webp)..."
-                                  className="w-full px-2.5 py-1 rounded border border-[#E5DED5] bg-white text-[11px] text-[#1C1512] outline-none focus:border-[#1C1512]"
-                                />
-                              </div>
-                            </div>
+                              );
+                            })()}
                           </div>
                         ))
                       ) : (
