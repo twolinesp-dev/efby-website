@@ -16,8 +16,7 @@ import {
   Sparkles, 
   AlertCircle 
 } from 'lucide-react';
-import { Collection, CollectionBannerMeta } from '@/lib/types';
-import { DEFAULT_COLLECTION_BANNER_META } from '@/lib/showcase-defaults';
+import { Collection } from '@/lib/types';
 
 interface CollectionManagerProps {
   initialCollections: Collection[];
@@ -37,10 +36,6 @@ export default function CollectionManager({
   const [errorMessage, setErrorMessage] = useState('');
   const [collectionToDelete, setCollectionToDelete] = useState<Collection | null>(null);
 
-  const isEditingSpecial =
-    editingCollection?.id === 'dynamic-trending' ||
-    editingCollection?.id === 'dynamic-newly-launched';
-
   const handleAddNew = () => {
     setEditingCollection({
       name: '',
@@ -50,33 +45,15 @@ export default function CollectionManager({
       display_order: collections.length + 1,
       is_hidden: false,
       is_featured: false,
-      banner_meta: { ...DEFAULT_COLLECTION_BANNER_META },
     });
     setErrorMessage('');
     setIsModalOpen(true);
   };
 
   const handleEdit = (col: Collection) => {
-    setEditingCollection({
-      ...col,
-      banner_meta: { ...DEFAULT_COLLECTION_BANNER_META, ...(col.banner_meta || {}) },
-    });
+    setEditingCollection({ ...col });
     setErrorMessage('');
     setIsModalOpen(true);
-  };
-
-  const updateBannerMeta = (field: keyof CollectionBannerMeta, value: string) => {
-    setEditingCollection((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        banner_meta: {
-          ...DEFAULT_COLLECTION_BANNER_META,
-          ...(prev.banner_meta || {}),
-          [field]: value,
-        },
-      };
-    });
   };
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -119,13 +96,8 @@ export default function CollectionManager({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to save collection');
 
-      if (
-        data.collection?.id === 'dynamic-trending' ||
-        data.collection?.id === 'dynamic-newly-launched'
-      ) {
-        setSpecialCollections(
-          specialCollections.map((c) => (c.id === data.collection.id ? data.collection : c))
-        );
+      if (editingCollection.id?.startsWith('dynamic-')) {
+        setSpecialCollections(specialCollections.map((c) => (c.id === data.collection.id ? data.collection : c)));
       } else if (editingCollection.id) {
         setCollections(collections.map((c) => (c.id === data.collection.id ? data.collection : c)));
       } else {
@@ -175,13 +147,14 @@ export default function CollectionManager({
         </button>
       </div>
 
-      {/* Special Dynamic Collection Banners (Trending & Newly Launched) */}
+      {/* Special Dynamic Highlight Pages (Trending & Newly Launched) */}
       {specialCollections.length > 0 && (
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#8C827A]">
-              Special Curated Collection Pages (Trending &amp; Newly Launched)
-            </span>
+            <h3 className="text-xs font-bold uppercase tracking-[0.18em] text-[#8C827A] flex items-center gap-1.5">
+              <Sparkles size={13} className="text-[#D9383A]" />
+              <span>Dynamic Highlight Pages (Trending &amp; Newly Launched)</span>
+            </h3>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {specialCollections.map((col) => (
@@ -189,53 +162,49 @@ export default function CollectionManager({
                 key={col.id}
                 className="bg-[#FFFDF9] border border-[#E5DED5] rounded-2xl overflow-hidden flex flex-col justify-between shadow-sm hover:shadow-md transition-shadow"
               >
-                <div className="relative aspect-[16/7] bg-[#1C1512]">
+                <div className="relative aspect-[21/9] bg-[#1C1512]">
                   {col.cover_image && (
                     <Image
                       src={col.cover_image}
                       alt={col.name}
                       fill
-                      className="object-cover opacity-75"
+                      className="object-cover opacity-70"
                     />
                   )}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
-                  <div className="absolute top-3 left-3 flex gap-2">
-                    <span className="bg-[#D9383A] text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded flex items-center gap-1">
-                      <Sparkles size={11} />
-                      Dynamic Page
+                  <div className="absolute inset-0 bg-gradient-to-r from-[#1C1512] via-[#1C1512]/70 to-transparent" />
+                  <div className="absolute top-3 left-3">
+                    <span className="bg-[#D9383A] text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full">
+                      {col.banner_label || 'Collection Line'}
                     </span>
                   </div>
-                  <div className="absolute bottom-3 left-4 text-white">
+                  <div className="absolute bottom-3 left-3 right-3 text-white">
                     <span className="text-[10px] font-mono tracking-widest uppercase text-[#C5A880] block">
                       /collections/{col.slug}
                     </span>
-                    <h3 className="text-lg font-serif font-bold text-white">
-                      {col.name}
-                    </h3>
+                    <h3 className="text-lg font-serif font-bold text-white">{col.name}</h3>
                   </div>
                 </div>
-
                 <div className="p-4 space-y-3 flex-1 flex flex-col justify-between">
                   <p className="text-xs text-[#5E524B] line-clamp-2">
                     {col.description || 'No description provided.'}
                   </p>
                   <div className="pt-3 border-t border-[#E5DED5] flex items-center justify-between text-xs">
                     <span className="font-semibold text-[#8C827A]">
-                      {col.article_count || 0} Articles Matched
+                      {col.article_count || 0} Articles Tagged
                     </span>
                     <div className="flex items-center gap-1">
                       <Link
                         href={`/collections/${col.slug}`}
                         target="_blank"
                         className="p-1.5 rounded hover:bg-[#EFE9E1] text-[#5E524B]"
-                        title="View Collection Page"
+                        title="View Page"
                       >
                         <Eye size={15} />
                       </Link>
                       <button
                         onClick={() => handleEdit(col)}
-                        className="px-3 py-1.5 rounded-lg bg-[#1C1512] hover:bg-[#D9383A] text-white text-[11px] font-bold uppercase tracking-wider transition-colors flex items-center gap-1.5"
-                        title="Edit Banner & Text"
+                        className="px-3 py-1.5 rounded-lg bg-[#1C1512] hover:bg-[#D9383A] text-white text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors"
+                        title="Edit Banner"
                       >
                         <Edit3 size={13} />
                         <span>Edit Banner</span>
@@ -334,8 +303,8 @@ export default function CollectionManager({
         <div className="fixed inset-0 z-[100] overflow-y-auto bg-[#1C1512]/75 backdrop-blur-md flex items-center justify-center p-4">
           <div className="fixed inset-0" onClick={() => setIsModalOpen(false)} aria-hidden="true" />
 
-          <div className="relative w-full max-w-lg max-h-[90vh] flex flex-col bg-[#FAF7F2] rounded-2xl shadow-2xl border border-[#E5DED5] overflow-hidden z-10">
-            <div className="flex-shrink-0 bg-[#1C1512] text-[#FAF7F2] p-5 flex items-center justify-between">
+          <div className="relative w-full max-w-lg bg-[#FAF7F2] rounded-2xl shadow-2xl border border-[#E5DED5] overflow-hidden z-10">
+            <div className="bg-[#1C1512] text-[#FAF7F2] p-5 flex items-center justify-between">
               <h3 className="text-lg font-serif font-bold">
                 {editingCollection.id ? `Edit: ${editingCollection.name}` : 'New Bag Collection'}
               </h3>
@@ -345,13 +314,13 @@ export default function CollectionManager({
             </div>
 
             {errorMessage && (
-              <div className="flex-shrink-0 m-4 mb-0 p-3 bg-red-50 text-red-700 text-xs rounded-lg flex items-center gap-2">
+              <div className="m-4 p-3 bg-red-50 text-red-700 text-xs rounded-lg flex items-center gap-2">
                 <AlertCircle size={15} />
                 <span>{errorMessage}</span>
               </div>
             )}
 
-            <form onSubmit={handleSave} className="flex-1 overflow-y-auto p-6 space-y-4">
+            <form onSubmit={handleSave} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
               <div>
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-[#1C1512] mb-1">
                   Collection Name <span className="text-[#D9383A]">*</span>
@@ -370,20 +339,21 @@ export default function CollectionManager({
                 />
               </div>
 
-              <div>
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-[#1C1512] mb-1">
-                  URL Slug <span className="text-[#D9383A]">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  disabled={isEditingSpecial}
-                  value={editingCollection.slug || ''}
-                  onChange={(e) => setEditingCollection({ ...editingCollection, slug: e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '-') })}
-                  placeholder="e.g. travel-bags"
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E5DED5] bg-[#FFFDF9] text-xs font-mono text-[#1C1512] outline-none disabled:opacity-60"
-                />
-              </div>
+              {!editingCollection.id?.startsWith('dynamic-') && (
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#1C1512] mb-1">
+                    URL Slug <span className="text-[#D9383A]">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editingCollection.slug || ''}
+                    onChange={(e) => setEditingCollection({ ...editingCollection, slug: e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '-') })}
+                    placeholder="e.g. travel-bags"
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#E5DED5] bg-[#FFFDF9] text-xs font-mono text-[#1C1512] outline-none"
+                  />
+                </div>
+              )}
 
               <div>
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-[#1C1512] mb-1">
@@ -396,6 +366,33 @@ export default function CollectionManager({
                   placeholder="Short editorial introduction for this bag line..."
                   className="w-full px-3.5 py-2.5 rounded-lg border border-[#E5DED5] bg-[#FFFDF9] text-xs text-[#1C1512] outline-none resize-none"
                 />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#5E524B] mb-1">
+                    Banner Eyebrow Label
+                  </label>
+                  <input
+                    type="text"
+                    value={editingCollection.banner_label ?? 'Collection Line'}
+                    onChange={(e) => setEditingCollection({ ...editingCollection, banner_label: e.target.value })}
+                    placeholder="Collection Line"
+                    className="w-full px-3 py-2 rounded-lg border border-[#E5DED5] bg-[#FFFDF9] text-xs text-[#1C1512] outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#5E524B] mb-1">
+                    Banner Footer Note
+                  </label>
+                  <input
+                    type="text"
+                    value={editingCollection.banner_note ?? 'Browse individual bag models below.'}
+                    onChange={(e) => setEditingCollection({ ...editingCollection, banner_note: e.target.value })}
+                    placeholder="Browse individual bag models below."
+                    className="w-full px-3 py-2 rounded-lg border border-[#E5DED5] bg-[#FFFDF9] text-xs text-[#1C1512] outline-none"
+                  />
+                </div>
               </div>
 
               {/* Cover Image Upload */}
@@ -431,53 +428,8 @@ export default function CollectionManager({
                 </div>
               </div>
 
-              {/* Banner Header & Subtext Customization */}
-              <div className="p-3.5 rounded-xl bg-[#FFFDF9] border border-[#E5DED5] space-y-3">
-                <span className="block text-[10px] font-bold uppercase tracking-[0.16em] text-[#C5A880]">
-                  Collection Page Banner Labels
-                </span>
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#5E524B] mb-1">
-                    Top Badge Label (Before Article Count)
-                  </label>
-                  <input
-                    type="text"
-                    value={editingCollection.banner_meta?.eyebrow ?? DEFAULT_COLLECTION_BANNER_META.eyebrow}
-                    onChange={(e) => updateBannerMeta('eyebrow', e.target.value)}
-                    placeholder="Collection Line"
-                    className="w-full px-3 py-1.5 rounded-lg border border-[#E5DED5] bg-[#FAF7F2] text-xs text-[#1C1512] outline-none"
-                  />
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#5E524B] mb-1">
-                      Bottom Left Text
-                    </label>
-                    <input
-                      type="text"
-                      value={editingCollection.banner_meta?.footer_left ?? DEFAULT_COLLECTION_BANNER_META.footer_left}
-                      onChange={(e) => updateBannerMeta('footer_left', e.target.value)}
-                      placeholder="Browse individual bag models below."
-                      className="w-full px-3 py-1.5 rounded-lg border border-[#E5DED5] bg-[#FAF7F2] text-xs text-[#1C1512] outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#5E524B] mb-1">
-                      Bottom Right Text
-                    </label>
-                    <input
-                      type="text"
-                      value={editingCollection.banner_meta?.footer_right ?? DEFAULT_COLLECTION_BANNER_META.footer_right}
-                      onChange={(e) => updateBannerMeta('footer_right', e.target.value)}
-                      placeholder="Every model has a unique Article Number."
-                      className="w-full px-3 py-1.5 rounded-lg border border-[#E5DED5] bg-[#FAF7F2] text-xs text-[#1C1512] outline-none"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Toggles */}
-              {!isEditingSpecial && (
+              {/* Toggles & Display Order (for regular collections) */}
+              {!editingCollection.id?.startsWith('dynamic-') && (
                 <>
                   <div className="grid grid-cols-2 gap-3 pt-2">
                     <label className="flex items-center gap-2 text-xs font-semibold text-[#1C1512] cursor-pointer">

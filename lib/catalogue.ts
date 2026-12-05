@@ -2,7 +2,6 @@ import sqlite from './db';
 import { supabase, supabaseAdmin, isSupabaseConfigured } from './supabase';
 import {
   Collection,
-  CollectionBannerMeta,
   Article,
   ArticleColour,
   ArticleImage,
@@ -16,8 +15,8 @@ import {
   DEFAULT_HOMEPAGE_SHOWCASE,
   DEFAULT_BRAND_STORY,
   DEFAULT_FLOATING_BACKGROUND,
-  DEFAULT_COLLECTION_BANNER_META,
   DEFAULT_SPECIAL_COLLECTIONS,
+  SpecialCollectionsMap,
 } from './showcase-defaults';
 import { formatArticleNumber } from './article-utils';
 import crypto from 'crypto';
@@ -593,82 +592,49 @@ function formatSqliteArticle(row: any, includeRelations = true): Article {
 
 // --- CATALOGUE API FUNCTIONS ---
 
-const COLLECTION_BANNER_META_KEY = 'collection_banner_meta';
-
-async function getCollectionBannerMetaMap(): Promise<Record<string, CollectionBannerMeta>> {
-  const parsed = await getJsonSiteSetting<Record<string, Partial<CollectionBannerMeta>>>(COLLECTION_BANNER_META_KEY);
-  const result: Record<string, CollectionBannerMeta> = {};
-  if (parsed) {
-    for (const [k, v] of Object.entries(parsed)) {
-      if (v) {
-        result[k] = { ...DEFAULT_COLLECTION_BANNER_META, ...v };
-      }
-    }
-  }
-  return result;
-}
-
-async function saveCollectionBannerMetaForSlug(slug: string, meta: Partial<CollectionBannerMeta>): Promise<void> {
-  const map = await getCollectionBannerMetaMap();
-  map[slug] = { ...DEFAULT_COLLECTION_BANNER_META, ...(map[slug] || {}), ...meta };
-  await setJsonSiteSetting(
-    COLLECTION_BANNER_META_KEY,
-    map,
-    'Customizable banner eyebrow and footer texts per collection slug'
-  );
-}
-
-async function buildSpecialCollection(slug: 'trending' | 'newly-launched', count: number, bannerMap: Record<string, CollectionBannerMeta>): Promise<Collection> {
-  const defaults = DEFAULT_SPECIAL_COLLECTIONS[slug];
-  const saved = await getJsonSiteSetting<Partial<Collection>>(`special_collection_${slug}`);
-  return {
-    ...defaults,
-    ...(saved || {}),
-    id: defaults.id,
-    slug: defaults.slug,
-    is_hidden: false,
-    article_count: count,
-    banner_meta: bannerMap[slug] || DEFAULT_COLLECTION_BANNER_META,
-  };
-}
-
+// 1. Collections
 export async function getSpecialCollections(): Promise<Collection[]> {
-  const bannerMap = await getCollectionBannerMetaMap();
-  const sb = getSupabaseClient();
-  let trendingCount = 0;
-  let newCount = 0;
+  const map = (await getJsonSiteSetting<SpecialCollectionsMap>(SPECIAL_COLLECTIONS_KEY)) || {};
+  const trendingBase = { ...DEFAULT_SPECIAL_COLLECTIONS.trending, ...(map.trending || {}) };
+  const newlyBase = { ...DEFAULT_SPECIAL_COLLECTIONS['newly-launched'], ...(map['newly-launched'] || {}) };
 
+  let trendingCount = 0;
+  let newlyCount = 0;
+
+  const sb = getSupabaseClient();
   let loadedFromSupabase = false;
   if (sb) {
     try {
-      const [{ count: tCount, error: e1 }, { count: nCount, error: e2 }] = await Promise.all([
+      const [tRes, nRes] = await Promise.all([
         sb.from('articles').select('*', { count: 'exact', head: true }).eq('trending', true).eq('publication_status', 'published'),
         sb.from('articles').select('*', { count: 'exact', head: true }).eq('new_arrival', true).eq('publication_status', 'published'),
       ]);
-      if (e1) throw e1;
-      if (e2) throw e2;
-      trendingCount = tCount || 0;
-      newCount = nCount || 0;
+      if (tRes.error) throw tRes.error;
+      if (nRes.error) throw nRes.error;
+      trendingCount = tRes.count || 0;
+      newlyCount = nRes.count || 0;
       loadedFromSupabase = true;
     } catch (err) {
       if (!isNetworkOrConfigError(err)) throw err;
+      console.warn('Supabase unreachable in getSpecialCollections, falling back to SQLite:', (err as any)?.message);
     }
   }
 
   if (!loadedFromSupabase) {
-    trendingCount = (sqlite.prepare(`SELECT COUNT(*) as count FROM articles WHERE trending = 1 AND publication_status = 'published'`).get() as { count: number }).count;
-    newCount = (sqlite.prepare(`SELECT COUNT(*) as count FROM articles WHERE new_arrival = 1 AND publication_status = 'published'`).get() as { count: number }).count;
+    const tRow = sqlite.prepare(`SELECT COUNT(*) as count FROM articles WHERE trending = 1 AND publication_status = 'published'`).get() as { count: number };
+    const nRow = sqlite.prepare(`SELECT COUNT(*) as count FROM articles WHERE new_arrival = 1 AND publication_status = 'published'`).get() as { count: number };
+    trendingCount = tRow.count;
+    newlyCount = nRow.count;
   }
 
-  return Promise.all([
-    buildSpecialCollection('trending', trendingCount, bannerMap),
-    buildSpecialCollection('newly-launched', newCount, bannerMap),
-  ]);
+  return [
+    { ...trendingBase, article_count: trendingCount },
+    { ...newlyBase, article_count: newlyCount },
+  ];
 }
 
-// 1. Collections
 export async function getCollections(includeHidden = false): Promise<Collection[]> {
-  const bannerMap = await getCollectionBannerMetaMap();
+  const banners = (await getJsonSiteSetting<Record<string, { banner_label?: string | null; banner_note?: string | null }>>(COLLECTION_BANNERS_KEY)) || {};
   const sb = getSupabaseClient();
   if (sb) {
     try {
@@ -704,7 +670,8 @@ export async function getCollections(includeHidden = false): Promise<Collection[
         is_hidden: Boolean(r.is_hidden),
         is_featured: Boolean(r.is_featured),
         article_count: countMap.get(r.id) || 0,
-        banner_meta: bannerMap[r.slug] || DEFAULT_COLLECTION_BANNER_META,
+        banner_label: banners[r.id]?.banner_label ?? null,
+        banner_note: banners[r.id]?.banner_note ?? null,
       }));
     } catch (err) {
       if (!isNetworkOrConfigError(err)) throw err;
@@ -730,35 +697,21 @@ export async function getCollections(includeHidden = false): Promise<Collection[
     is_hidden: Boolean(r.is_hidden),
     is_featured: Boolean(r.is_featured),
     article_count: Number(r.article_count || 0),
-    banner_meta: bannerMap[r.slug] || DEFAULT_COLLECTION_BANNER_META,
+    banner_label: banners[r.id]?.banner_label ?? null,
+    banner_note: banners[r.id]?.banner_note ?? null,
   }));
 }
 
 export async function getCollectionBySlug(slug: string): Promise<Collection | null> {
-  const bannerMap = await getCollectionBannerMetaMap();
+  if (slug === 'trending' || slug === 'newly-launched') {
+    const specials = await getSpecialCollections();
+    return specials.find(s => s.slug === slug) || null;
+  }
+
+  const banners = (await getJsonSiteSetting<Record<string, { banner_label?: string | null; banner_note?: string | null }>>(COLLECTION_BANNERS_KEY)) || {};
   const sb = getSupabaseClient();
   if (sb) {
     try {
-      if (slug === 'trending') {
-        const { count, error } = await sb
-          .from('articles')
-          .select('*', { count: 'exact', head: true })
-          .eq('trending', true)
-          .eq('publication_status', 'published');
-        if (error) throw error;
-        return buildSpecialCollection('trending', count || 0, bannerMap);
-      }
-
-      if (slug === 'newly-launched') {
-        const { count, error } = await sb
-          .from('articles')
-          .select('*', { count: 'exact', head: true })
-          .eq('new_arrival', true)
-          .eq('publication_status', 'published');
-        if (error) throw error;
-        return buildSpecialCollection('newly-launched', count || 0, bannerMap);
-      }
-
       const { data: row, error } = await sb
         .from('collections')
         .select('*')
@@ -778,28 +731,13 @@ export async function getCollectionBySlug(slug: string): Promise<Collection | nu
         is_hidden: Boolean(row.is_hidden),
         is_featured: Boolean(row.is_featured),
         article_count: count || 0,
-        banner_meta: bannerMap[row.slug] || DEFAULT_COLLECTION_BANNER_META,
+        banner_label: banners[row.id]?.banner_label ?? null,
+        banner_note: banners[row.id]?.banner_note ?? null,
       };
     } catch (err) {
       if (!isNetworkOrConfigError(err)) throw err;
       console.warn('Supabase unreachable in getCollectionBySlug, falling back to SQLite:', (err as any)?.message);
     }
-  }
-
-  if (slug === 'trending') {
-    const count = sqlite.prepare(`
-      SELECT COUNT(*) as count FROM articles 
-      WHERE trending = 1 AND publication_status = 'published'
-    `).get() as { count: number };
-    return buildSpecialCollection('trending', count.count, bannerMap);
-  }
-
-  if (slug === 'newly-launched') {
-    const count = sqlite.prepare(`
-      SELECT COUNT(*) as count FROM articles 
-      WHERE new_arrival = 1 AND publication_status = 'published'
-    `).get() as { count: number };
-    return buildSpecialCollection('newly-launched', count.count, bannerMap);
   }
 
   const row = sqlite.prepare(`
@@ -817,7 +755,8 @@ export async function getCollectionBySlug(slug: string): Promise<Collection | nu
     is_hidden: Boolean(row.is_hidden),
     is_featured: Boolean(row.is_featured),
     article_count: Number(row.article_count || 0),
-    banner_meta: bannerMap[row.slug] || DEFAULT_COLLECTION_BANNER_META,
+    banner_label: banners[row.id]?.banner_label ?? null,
+    banner_note: banners[row.id]?.banner_note ?? null,
   };
 }
 
@@ -1663,34 +1602,54 @@ export async function saveCollection(data: any): Promise<{ success: boolean; col
     return { success: false, error: 'Collection Name and Slug are required.' };
   }
 
-  const isSpecial = data.id === 'dynamic-trending' || data.id === 'dynamic-newly-launched';
-  const isNew = !data.id;
-  const cleanSlug = isSpecial
-    ? (data.id === 'dynamic-trending' ? 'trending' : 'newly-launched')
-    : data.slug.toLowerCase().trim();
-  const id = data.id || `col-${cleanSlug}`;
-
-  if (isSpecial) {
+  if (data.id === 'dynamic-trending' || data.id === 'dynamic-newly-launched') {
+    const keySlug = data.id === 'dynamic-trending' ? 'trending' : 'newly-launched';
     try {
-      await setJsonSiteSetting(
-        `special_collection_${cleanSlug}`,
-        {
-          name: data.name.trim(),
-          description: data.description?.trim() || null,
-          cover_image: data.cover_image || null,
-          is_featured: Boolean(data.is_featured),
+      const existing = (await getJsonSiteSetting<SpecialCollectionsMap>(SPECIAL_COLLECTIONS_KEY)) || {};
+      const updatedMap: SpecialCollectionsMap = {
+        trending: { ...DEFAULT_SPECIAL_COLLECTIONS.trending, ...(existing.trending || {}) },
+        'newly-launched': {
+          ...DEFAULT_SPECIAL_COLLECTIONS['newly-launched'],
+          ...(existing['newly-launched'] || {}),
         },
-        `Editable details for dynamic collection ${cleanSlug}`
+      };
+      updatedMap[keySlug] = {
+        ...updatedMap[keySlug],
+        name: data.name.trim(),
+        description: data.description?.trim() || null,
+        cover_image: data.cover_image || null,
+        banner_label: data.banner_label?.trim() || null,
+        banner_note: data.banner_note?.trim() || null,
+      };
+      await setJsonSiteSetting(
+        SPECIAL_COLLECTIONS_KEY,
+        updatedMap,
+        'Special dynamic collection banner overrides (Trending & Newly Launched)'
       );
-      if (data.banner_meta) {
-        await saveCollectionBannerMetaForSlug(cleanSlug, data.banner_meta);
-      }
-      const c = await getCollectionBySlug(cleanSlug);
+      const c = await getCollectionBySlug(keySlug);
       return { success: true, collection: c || undefined };
     } catch (err: any) {
-      return { success: false, error: err.message };
+      return { success: false, error: err?.message || 'Failed to save special collection.' };
     }
   }
+
+  const isNew = !data.id;
+  const cleanSlug = data.slug.toLowerCase().trim();
+  const id = data.id || `col-${cleanSlug}`;
+
+  const saveBannerOverride = async () => {
+    if (data.banner_label !== undefined || data.banner_note !== undefined) {
+      const banners =
+        (await getJsonSiteSetting<Record<string, { banner_label?: string | null; banner_note?: string | null }>>(
+          COLLECTION_BANNERS_KEY
+        )) || {};
+      banners[id] = {
+        banner_label: data.banner_label?.trim() || null,
+        banner_note: data.banner_note?.trim() || null,
+      };
+      await setJsonSiteSetting(COLLECTION_BANNERS_KEY, banners, 'Per-collection header banner label & note overrides');
+    }
+  };
 
   const sb = getSupabaseClient();
   if (sb) {
@@ -1715,10 +1674,7 @@ export async function saveCollection(data: any): Promise<{ success: boolean; col
         if (error) return { success: false, error: error.message };
       }
 
-      if (data.banner_meta) {
-        await saveCollectionBannerMetaForSlug(cleanSlug, data.banner_meta);
-      }
-
+      await saveBannerOverride();
       const c = await getCollectionBySlug(cleanSlug);
       return { success: true, collection: c || undefined };
     } catch (err: any) {
@@ -1774,9 +1730,7 @@ export async function saveCollection(data: any): Promise<{ success: boolean; col
         is_featured: data.is_featured ? 1 : 0,
       });
     }
-    if (data.banner_meta) {
-      await saveCollectionBannerMetaForSlug(cleanSlug, data.banner_meta);
-    }
+    await saveBannerOverride();
     const c = await getCollectionBySlug(cleanSlug);
     return { success: true, collection: c || undefined };
   } catch (err: any) {
@@ -1875,6 +1829,8 @@ async function setJsonSiteSetting<T>(key: string, value: T, description: string)
 const HOMEPAGE_SHOWCASE_KEY = 'homepage_showcase';
 const BRAND_STORY_KEY = 'brand_story';
 const FLOATING_BACKGROUND_KEY = 'floating_background';
+const SPECIAL_COLLECTIONS_KEY = 'special_collections';
+const COLLECTION_BANNERS_KEY = 'collection_banners';
 
 export async function getHomepageShowcase(): Promise<HomepageShowcase> {
   const parsed = await getJsonSiteSetting<HomepageShowcase>(HOMEPAGE_SHOWCASE_KEY);

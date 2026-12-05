@@ -1,35 +1,4 @@
-import { HomepageShowcase, BrandStoryConfig, FloatingBackgroundConfig, CollectionBannerMeta } from './types';
-
-export const DEFAULT_COLLECTION_BANNER_META: CollectionBannerMeta = {
-  eyebrow: 'Collection Line',
-  footer_left: 'Browse individual bag models below.',
-  footer_right: 'Every model has a unique Article Number.',
-};
-
-export const DEFAULT_SPECIAL_COLLECTIONS = {
-  trending: {
-    id: 'dynamic-trending',
-    slug: 'trending',
-    name: 'Trending',
-    description:
-      'The most popular, sought-after EFBY bag models celebrated for exceptional performance and design.',
-    cover_image: '/uploads/web_1775723735904-tpf6ow.webp',
-    display_order: 0,
-    is_hidden: false,
-    is_featured: true,
-  },
-  'newly-launched': {
-    id: 'dynamic-newly-launched',
-    slug: 'newly-launched',
-    name: 'Newly Launched',
-    description:
-      'Fresh from our design atelier. Discover the newest EFBY releases, experimental fabrications, and seasonal editions.',
-    cover_image: '/uploads/web_1775897350654-4l27fk.webp',
-    display_order: 0,
-    is_hidden: false,
-    is_featured: true,
-  },
-};
+import { HomepageShowcase, BrandStoryConfig, FloatingBackgroundConfig, Collection } from './types';
 
 export const DEFAULT_HOMEPAGE_SHOWCASE: HomepageShowcase = {
   flagship: {
@@ -112,5 +81,39 @@ export const DEFAULT_FLOATING_BACKGROUND: FloatingBackgroundConfig = {
     center_left: '/images/floating-bags/bag-8.webp',
     bottom_right: '/images/floating-bags/bag-7.webp',
     bottom_left: '/images/floating-bags/bag-5.webp',
+  },
+};
+
+export interface SpecialCollectionsMap {
+  trending: Omit<Collection, 'article_count'>;
+  'newly-launched': Omit<Collection, 'article_count'>;
+}
+
+export const DEFAULT_SPECIAL_COLLECTIONS: SpecialCollectionsMap = {
+  trending: {
+    id: 'dynamic-trending',
+    slug: 'trending',
+    name: 'Trending',
+    description:
+      'The most popular, sought-after EFBY bag models celebrated for exceptional performance and design.',
+    cover_image: '/uploads/web_1775723735904-tpf6ow.webp',
+    display_order: 0,
+    is_hidden: false,
+    is_featured: true,
+    banner_label: 'Collection Line',
+    banner_note: 'Browse individual bag models below.',
+  },
+  'newly-launched': {
+    id: 'dynamic-newly-launched',
+    slug: 'newly-launched',
+    name: 'Newly Launched',
+    description:
+      'Fresh from our design atelier. Discover the newest EFBY releases, experimental fabrications, and seasonal editions.',
+    cover_image: '/uploads/web_1775897350654-4l27fk.webp',
+    display_order: 0,
+    is_hidden: false,
+    is_featured: true,
+    banner_label: 'Collection Line',
+    banner_note: 'Browse individual bag models below.',
   },
 };

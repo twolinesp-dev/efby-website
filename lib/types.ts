@@ -1,9 +1,3 @@
-export interface CollectionBannerMeta {
-  eyebrow: string;
-  footer_left: string;
-  footer_right: string;
-}
-
 export interface Collection {
   id: string;
   slug: string;
@@ -14,9 +8,10 @@ export interface Collection {
   is_hidden: boolean;
   is_featured: boolean;
   article_count?: number;
+  banner_label?: string | null;
+  banner_note?: string | null;
   created_at?: string;
   updated_at?: string;
-  banner_meta?: CollectionBannerMeta;
 }
 
 export interface ArticleColour {
