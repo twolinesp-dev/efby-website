@@ -16,10 +16,11 @@ import {
   PhoneCall, 
   Maximize2,
   ChevronRight,
-  Share2
+  Share2,
+  Play
 } from 'lucide-react';
 import { Article } from '@/lib/types';
-import { formatArticleNumber, isAutoArticleNumber } from '@/lib/article-utils';
+import { formatArticleNumber, isAutoArticleNumber, isVideoUrl } from '@/lib/article-utils';
 import EnquiryModal from './EnquiryModal';
 
 interface ArticleDetailViewProps {
@@ -160,15 +161,28 @@ export default function ArticleDetailView({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
           {/* Left: Gallery Column */}
           <div className="lg:col-span-7 space-y-4">
-            {/* Primary Image Stage */}
+            {/* Primary Image / Video Stage */}
             <div className="relative aspect-[4/5] rounded-2xl overflow-hidden bg-[#FFFDF9] border border-[#E5DED5] shadow-lg group">
-              <Image
-                src={activeImage}
-                alt={article.model_name || cleanArticleNumber || 'EFBY Bag'}
-                fill
-                className="object-contain p-4 transition-transform duration-500 group-hover:scale-105"
-                priority
-              />
+              {isVideoUrl(activeImage) ? (
+                <video
+                  key={activeImage}
+                  src={activeImage}
+                  controls
+                  playsInline
+                  autoPlay
+                  muted
+                  loop
+                  className="w-full h-full object-contain bg-black"
+                />
+              ) : (
+                <Image
+                  src={activeImage}
+                  alt={article.model_name || cleanArticleNumber || 'EFBY Bag'}
+                  fill
+                  className="object-contain p-4 transition-transform duration-500 group-hover:scale-105"
+                  priority
+                />
+              )}
 
               {/* Badges Overlay */}
               <div className="absolute top-4 left-4 flex flex-col gap-2 z-10">
@@ -202,28 +216,48 @@ export default function ArticleDetailView({
               )}
             </div>
 
-            {/* Thumbnail Navigation */}
+            {/* Thumbnail Navigation (Photos & Videos) */}
             {allImages.length > 1 && (
               <div className="flex items-center gap-3 overflow-x-auto pb-2">
-                {allImages.map((imgUrl, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    onClick={() => setActiveImage(imgUrl)}
-                    className={`relative w-20 h-24 rounded-lg overflow-hidden border-2 transition-all flex-shrink-0 bg-[#FFFDF9] ${
-                      activeImage === imgUrl
-                        ? 'border-[#D9383A] ring-2 ring-[#D9383A]/30 scale-105'
-                        : 'border-[#E5DED5] opacity-70 hover:opacity-100'
-                    }`}
-                  >
-                    <Image
-                      src={imgUrl}
-                      alt={`Thumbnail ${i + 1}`}
-                      fill
-                      className="object-cover p-1"
-                    />
-                  </button>
-                ))}
+                {allImages.map((mediaUrl, i) => {
+                  const isVid = isVideoUrl(mediaUrl);
+                  return (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => setActiveImage(mediaUrl)}
+                      className={`relative w-20 h-24 rounded-lg overflow-hidden border-2 transition-all flex-shrink-0 bg-[#FFFDF9] ${
+                        activeImage === mediaUrl
+                          ? 'border-[#D9383A] ring-2 ring-[#D9383A]/30 scale-105'
+                          : 'border-[#E5DED5] opacity-70 hover:opacity-100'
+                      }`}
+                    >
+                      {isVid ? (
+                        <>
+                          <video
+                            src={mediaUrl}
+                            muted
+                            playsInline
+                            preload="metadata"
+                            className="w-full h-full object-cover bg-black"
+                          />
+                          <span className="absolute inset-0 flex items-center justify-center bg-black/30">
+                            <span className="w-7 h-7 rounded-full bg-white/90 text-[#1C1512] flex items-center justify-center shadow">
+                              <Play size={13} className="ml-0.5 fill-current" />
+                            </span>
+                          </span>
+                        </>
+                      ) : (
+                        <Image
+                          src={mediaUrl}
+                          alt={`Thumbnail ${i + 1}`}
+                          fill
+                          className="object-cover p-1"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -556,16 +590,29 @@ export default function ArticleDetailView({
           className="fixed inset-0 z-50 bg-[#1C1512]/95 backdrop-blur-md flex items-center justify-center p-4"
           onClick={() => setZoomOpen(false)}
         >
-          <div className="relative max-w-4xl max-h-[90vh] w-full h-full flex items-center justify-center">
-            <Image
-              src={activeImage}
-              alt="High resolution view"
-              fill
-              className="object-contain"
-            />
+          <div
+            className="relative max-w-4xl max-h-[90vh] w-full h-full flex items-center justify-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {isVideoUrl(activeImage) ? (
+              <video
+                src={activeImage}
+                controls
+                autoPlay
+                playsInline
+                className="max-w-full max-h-full object-contain rounded-lg"
+              />
+            ) : (
+              <Image
+                src={activeImage}
+                alt="High resolution view"
+                fill
+                className="object-contain"
+              />
+            )}
             <button
               onClick={() => setZoomOpen(false)}
-              className="absolute top-4 right-4 text-white text-xs font-bold uppercase tracking-widest bg-white/10 hover:bg-white/20 px-4 py-2 rounded-full"
+              className="absolute top-4 right-4 text-white text-xs font-bold uppercase tracking-widest bg-white/10 hover:bg-white/20 px-4 py-2 rounded-full z-10"
             >
               Close [ESC]
             </button>

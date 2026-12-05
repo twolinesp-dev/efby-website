@@ -21,10 +21,13 @@ import {
   ExternalLink,
   ChevronDown,
   ChevronUp,
-  Palette
+  Palette,
+  Film,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 import { Article, Collection, ArticleColour, ArticleImage } from '@/lib/types';
-import { formatArticleNumber, isAutoArticleNumber } from '@/lib/article-utils';
+import { formatArticleNumber, isAutoArticleNumber, isVideoUrl } from '@/lib/article-utils';
 
 const COLOUR_PRESETS: { name: string; hex_code: string; secondary_hex?: string | null }[] = [
   { name: 'Obsidian Black', hex_code: '#18181B' },
@@ -56,6 +59,8 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState('');
+  const [newMediaUrl, setNewMediaUrl] = useState('');
   const [uploadingColourIdx, setUploadingColourIdx] = useState<number | null>(null);
 
   // Delete Confirmation Modal State
@@ -186,44 +191,98 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
     }
   };
 
-  // Handle Image File Upload
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, isGallery = false) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-
-    setUploadingImage(true);
-    const formData = new FormData();
-    for (let i = 0; i < files.length; i++) {
-      formData.append('files', files[i]);
+  // Smart single-file uploader: uses Supabase signed upload URL for >3.5MB videos/photos to bypass Vercel's 4.5MB body limit
+  const uploadSingleMediaFile = async (file: File): Promise<string> => {
+    const DIRECT_THRESHOLD = 3.5 * 1024 * 1024;
+    if (file.size > DIRECT_THRESHOLD) {
+      const signRes = await fetch('/api/upload/signed-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fileName: file.name,
+          contentType: file.type || (file.name.toLowerCase().endsWith('.mp4') ? 'video/mp4' : 'application/octet-stream'),
+          size: file.size,
+        }),
+      });
+      if (signRes.ok) {
+        const { signedUrl, publicUrl } = await signRes.json();
+        const putRes = await fetch(signedUrl, {
+          method: 'PUT',
+          headers: { 'Content-Type': file.type || 'application/octet-stream' },
+          body: file,
+        });
+        if (!putRes.ok) {
+          throw new Error('Direct cloud upload failed.');
+        }
+        return publicUrl;
+      }
+      const signErr = await signRes.json().catch(() => ({}));
+      if (signRes.status !== 400) {
+        throw new Error(signErr.error || 'Failed to prepare upload.');
+      }
+      // Status 400 = local dev without Supabase configured; fall through to /api/upload
     }
 
-    try {
-      const res = await fetch('/api/upload', {
-        method: 'POST',
-        body: formData,
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Upload failed');
+    const formData = new FormData();
+    formData.append('files', file);
+    const res = await fetch('/api/upload', { method: 'POST', body: formData });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Upload failed');
+    const url = data.url || (data.urls && data.urls[0]);
+    if (!url) throw new Error('No file URL returned from upload.');
+    return url;
+  };
 
-      if (isGallery && data.urls) {
-        const newImages = data.urls.map((u: string, idx: number) => ({
-          image_url: u,
-          display_order: (editingArticle?.images?.length || 0) + idx + 1,
-        }));
-        setEditingArticle({
-          ...editingArticle,
-          images: [...(editingArticle?.images || []), ...newImages],
+  // Handle Multi-Photo & Video File Upload
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, isGallery = false) => {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+
+    const files = Array.from(fileList);
+    setUploadingImage(true);
+    setUploadProgress(`Uploading 1/${files.length}...`);
+
+    try {
+      const uploadedUrls: string[] = [];
+      for (let i = 0; i < files.length; i++) {
+        setUploadProgress(`Uploading ${i + 1}/${files.length}: ${files[i].name}`);
+        const url = await uploadSingleMediaFile(files[i]);
+        uploadedUrls.push(url);
+      }
+
+      if (isGallery) {
+        setEditingArticle((prev) => {
+          if (!prev) return prev;
+          const existing = prev.images || [];
+          const newItems = uploadedUrls.map((u, idx) => ({
+            image_url: u,
+            display_order: existing.length + idx + 1,
+          }));
+          return { ...prev, images: [...existing, ...newItems] };
         });
-      } else if (data.url) {
-        setEditingArticle({
-          ...editingArticle,
-          main_image: data.url,
+      } else if (uploadedUrls.length > 0) {
+        const firstImage = uploadedUrls.find((u) => !isVideoUrl(u)) || uploadedUrls[0];
+        const extras = uploadedUrls.filter((u) => u !== firstImage);
+        setEditingArticle((prev) => {
+          if (!prev) return prev;
+          const existing = prev.images || [];
+          const extraItems = extras.map((u, idx) => ({
+            image_url: u,
+            display_order: existing.length + idx + 1,
+          }));
+          return {
+            ...prev,
+            main_image: firstImage,
+            images: extraItems.length > 0 ? [...existing, ...extraItems] : existing,
+          };
         });
       }
     } catch (err: any) {
       alert(`Upload error: ${err.message}`);
     } finally {
       setUploadingImage(false);
+      setUploadProgress('');
+      e.target.value = '';
     }
   };
 
@@ -233,17 +292,8 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
     if (!file) return;
 
     setUploadingColourIdx(colIdx);
-    const formData = new FormData();
-    formData.append('files', file);
-
     try {
-      const res = await fetch('/api/upload', {
-        method: 'POST',
-        body: formData,
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Upload failed');
-      const uploadedUrl = data.url || (data.urls && data.urls[0]);
+      const uploadedUrl = await uploadSingleMediaFile(file);
       if (uploadedUrl && editingArticle?.colours) {
         const newCols = [...editingArticle.colours];
         const currentColourName = newCols[colIdx]?.name?.trim() || '';
@@ -252,7 +302,6 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
           image_url: uploadedUrl,
         };
 
-        // Also add to gallery images if not present
         const existingImgs = editingArticle.images || [];
         const hasImg = existingImgs.some((img) => img.image_url === uploadedUrl);
         const updatedImgs = hasImg
@@ -278,6 +327,7 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
       alert(`Upload error: ${err.message}`);
     } finally {
       setUploadingColourIdx(null);
+      e.target.value = '';
     }
   };
 
@@ -618,7 +668,7 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
                     : 'border-transparent text-[#5E524B] hover:text-[#1C1512]'
                 }`}
               >
-                3. Gallery & Photography
+                3. Photos &amp; Videos ({editingArticle.images?.length || 0})
               </button>
               <button
                 type="button"
@@ -1239,16 +1289,16 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
                 </div>
               )}
 
-              {/* TAB 3: MEDIA & PHOTOGRAPHY */}
+              {/* TAB 3: PHOTOS & VIDEOS */}
               {activeTab === 'media' && (
                 <div className="space-y-6">
                   {/* Main Product Image */}
                   <div className="space-y-2">
                     <label className="block text-[11px] font-bold uppercase tracking-wider text-[#1C1512]">
-                      Main Product Photograph (Primary Cover)
+                      Main Product Cover Photograph
                     </label>
                     <div className="flex items-center gap-4">
-                      <div className="relative w-24 h-28 rounded-xl overflow-hidden bg-[#FAF7F2] border border-[#E5DED5]">
+                      <div className="relative w-24 h-28 rounded-xl overflow-hidden bg-[#FAF7F2] border border-[#E5DED5] flex-shrink-0">
                         {editingArticle.main_image && (
                           <Image
                             src={editingArticle.main_image}
@@ -1259,108 +1309,221 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
                         )}
                       </div>
                       <div className="flex-1 space-y-2">
-                        <label className="cursor-pointer inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#1C1512] hover:bg-[#D9383A] text-white text-xs font-bold uppercase tracking-wider transition-colors">
-                          <Upload size={14} />
-                          <span>{uploadingImage ? 'Uploading...' : 'Upload New Cover Photo'}</span>
-                          <input
-                            type="file"
-                            accept="image/*"
-                            onChange={(e) => handleFileUpload(e, false)}
-                            className="hidden"
-                          />
-                        </label>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="cursor-pointer inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#1C1512] hover:bg-[#D9383A] text-white text-xs font-bold uppercase tracking-wider transition-colors">
+                            <Upload size={14} />
+                            <span>{uploadingImage ? (uploadProgress || 'Uploading...') : 'Upload Cover (or Multiple)'}</span>
+                            <input
+                              type="file"
+                              accept="image/*,video/mp4,video/webm,video/quicktime,video/ogg"
+                              multiple
+                              disabled={uploadingImage}
+                              onChange={(e) => handleFileUpload(e, false)}
+                              className="hidden"
+                            />
+                          </label>
+                          <span className="text-[10px] text-[#8C827A]">
+                            First photo becomes cover; extra files go straight to gallery.
+                          </span>
+                        </div>
                         <input
                           type="text"
                           value={editingArticle.main_image || ''}
                           onChange={(e) => setEditingArticle({ ...editingArticle, main_image: e.target.value })}
-                          placeholder="Or enter image URL..."
+                          placeholder="Or enter cover image URL..."
                           className="w-full px-3 py-1.5 rounded-lg border border-[#E5DED5] bg-[#FFFDF9] text-xs text-[#1C1512]"
                         />
                       </div>
                     </div>
                   </div>
 
-                  {/* Additional Gallery Images */}
-                  <div className="space-y-3 pt-4 border-t border-[#E5DED5]">
-                    <div className="flex items-center justify-between">
-                      <label className="text-[11px] font-bold uppercase tracking-wider text-[#1C1512]">
-                        Additional Gallery Photographs ({editingArticle.images?.length || 0})
-                      </label>
-                      <label className="cursor-pointer inline-flex items-center gap-1.5 text-xs font-bold text-[#D9383A] hover:underline">
-                        <Upload size={13} />
-                        <span>Upload Photos</span>
+                  {/* Additional Gallery Photos & Videos */}
+                  <div className="space-y-4 pt-4 border-t border-[#E5DED5]">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <label className="text-xs font-bold uppercase tracking-wider text-[#1C1512] block">
+                          Product Gallery — Multiple Photos &amp; Videos ({editingArticle.images?.length || 0})
+                        </label>
+                        <p className="text-[11px] text-[#5E524B]">
+                          Select multiple photos (JPG, PNG, WEBP, AVIF) and product videos (MP4, WEBM, MOV up to 100MB) at once.
+                        </p>
+                      </div>
+                      <label className="cursor-pointer inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#D9383A] hover:bg-[#1C1512] text-white text-xs font-bold uppercase tracking-wider transition-colors shadow-sm flex-shrink-0 self-start sm:self-auto">
+                        <Upload size={14} />
+                        <span>{uploadingImage ? (uploadProgress || 'Uploading...') : '+ Upload Photos / Videos'}</span>
                         <input
                           type="file"
-                          accept="image/*"
+                          accept="image/*,video/mp4,video/webm,video/quicktime,video/ogg"
                           multiple
+                          disabled={uploadingImage}
                           onChange={(e) => handleFileUpload(e, true)}
                           className="hidden"
                         />
                       </label>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                      {editingArticle.images?.map((img, idx) => (
-                        <div key={idx} className="relative rounded-xl overflow-hidden bg-[#FAF7F2] border border-[#E5DED5] group p-2 space-y-2 flex flex-col justify-between">
-                          <div className="relative aspect-[4/5] rounded-lg overflow-hidden bg-white border border-[#E5DED5]">
-                            <Image
-                              src={img.image_url}
-                              alt={`Gallery ${idx + 1}`}
-                              fill
-                              className="object-cover"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const newImgs = editingArticle.images?.filter((_, i) => i !== idx);
-                                setEditingArticle({ ...editingArticle, images: newImgs });
-                              }}
-                              className="absolute top-1.5 right-1.5 p-1 rounded-full bg-black/60 text-white hover:bg-[#D9383A] transition-colors"
-                              title="Delete photo"
-                            >
-                              <Trash2 size={12} />
-                            </button>
-                          </div>
-
-                          {/* Colour tag selector */}
-                          <div>
-                            <label className="block text-[9px] font-bold uppercase tracking-wider text-[#8C827A] mb-0.5">
-                              Colour Association:
-                            </label>
-                            <select
-                              value={img.colour_name || ''}
-                              onChange={(e) => {
-                                const newColourName = e.target.value;
-                                const newImgs = [...(editingArticle.images || [])];
-                                newImgs[idx] = { ...newImgs[idx], colour_name: newColourName || null };
-                                
-                                // Also update the colour's image_url if colour doesn't have an image
-                                const newCols = (editingArticle.colours || []).map((col) => {
-                                  if (col.name === newColourName && !col.image_url) {
-                                    return { ...col, image_url: img.image_url };
-                                  }
-                                  return col;
-                                });
-
-                                setEditingArticle({ 
-                                  ...editingArticle, 
-                                  images: newImgs,
-                                  colours: newCols 
-                                });
-                              }}
-                              className="w-full px-2 py-1 rounded border border-[#E5DED5] bg-white text-[10px] text-[#1C1512] font-medium outline-none"
-                            >
-                              <option value="">(All / General)</option>
-                              {editingArticle.colours?.filter((c) => c.name.trim()).map((c, i) => (
-                                <option key={i} value={c.name}>
-                                  {c.name}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        </div>
-                      ))}
+                    {/* Paste external Photo / Video URL */}
+                    <div className="flex items-center gap-2 bg-[#FFFDF9] p-2.5 rounded-xl border border-[#E5DED5]">
+                      <input
+                        type="text"
+                        value={newMediaUrl}
+                        onChange={(e) => setNewMediaUrl(e.target.value)}
+                        placeholder="Or paste an image or video URL (e.g. https://.../product-video.mp4)..."
+                        className="flex-1 px-3 py-1.5 rounded-lg border border-[#E5DED5] bg-[#FAF7F2] text-xs text-[#1C1512] outline-none focus:border-[#1C1512]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const trimmed = newMediaUrl.trim();
+                          if (!trimmed) return;
+                          const existing = editingArticle.images || [];
+                          setEditingArticle({
+                            ...editingArticle,
+                            images: [
+                              ...existing,
+                              { image_url: trimmed, display_order: existing.length + 1 },
+                            ],
+                          });
+                          setNewMediaUrl('');
+                        }}
+                        className="px-3.5 py-1.5 rounded-lg border border-[#1C1512] text-[#1C1512] hover:bg-[#1C1512] hover:text-white text-[11px] font-bold uppercase tracking-wider transition-colors flex-shrink-0"
+                      >
+                        Add URL
+                      </button>
                     </div>
+
+                    {editingArticle.images && editingArticle.images.length > 0 ? (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        {editingArticle.images.map((img, idx) => {
+                          const isVid = isVideoUrl(img.image_url);
+                          return (
+                            <div key={idx} className="relative rounded-xl overflow-hidden bg-[#FAF7F2] border border-[#E5DED5] group p-2 space-y-2 flex flex-col justify-between">
+                              <div className="relative aspect-[4/5] rounded-lg overflow-hidden bg-white border border-[#E5DED5]">
+                                {isVid ? (
+                                  <>
+                                    <video
+                                      src={img.image_url}
+                                      muted
+                                      playsInline
+                                      controls
+                                      preload="metadata"
+                                      className="w-full h-full object-cover bg-black"
+                                    />
+                                    <span className="absolute top-1.5 left-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#1C1512]/85 text-white text-[9px] font-bold uppercase tracking-wider">
+                                      <Film size={10} className="text-[#C5A880]" />
+                                      Video
+                                    </span>
+                                  </>
+                                ) : (
+                                  <Image
+                                    src={img.image_url}
+                                    alt={`Gallery ${idx + 1}`}
+                                    fill
+                                    className="object-cover"
+                                  />
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const newImgs = editingArticle.images?.filter((_, i) => i !== idx);
+                                    setEditingArticle({ ...editingArticle, images: newImgs });
+                                  }}
+                                  className="absolute top-1.5 right-1.5 p-1 rounded-full bg-black/65 text-white hover:bg-[#D9383A] transition-colors z-10"
+                                  title="Delete media"
+                                >
+                                  <Trash2 size={12} />
+                                </button>
+                              </div>
+
+                              {/* Reorder & Set Cover */}
+                              <div className="flex items-center justify-between gap-1">
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    disabled={idx === 0}
+                                    onClick={() => {
+                                      const arr = [...(editingArticle.images || [])];
+                                      [arr[idx - 1], arr[idx]] = [arr[idx], arr[idx - 1]];
+                                      setEditingArticle({ ...editingArticle, images: arr });
+                                    }}
+                                    className="p-1 rounded border border-[#E5DED5] bg-white text-[#5E524B] hover:text-[#1C1512] disabled:opacity-30"
+                                    title="Move left"
+                                  >
+                                    <ChevronLeft size={12} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={idx === (editingArticle.images?.length || 0) - 1}
+                                    onClick={() => {
+                                      const arr = [...(editingArticle.images || [])];
+                                      [arr[idx], arr[idx + 1]] = [arr[idx + 1], arr[idx]];
+                                      setEditingArticle({ ...editingArticle, images: arr });
+                                    }}
+                                    className="p-1 rounded border border-[#E5DED5] bg-white text-[#5E524B] hover:text-[#1C1512] disabled:opacity-30"
+                                    title="Move right"
+                                  >
+                                    <ChevronRight size={12} />
+                                  </button>
+                                </div>
+                                {!isVid && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingArticle({ ...editingArticle, main_image: img.image_url })}
+                                    className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border ${
+                                      editingArticle.main_image === img.image_url
+                                        ? 'border-[#D9383A] bg-[#FAF0E6] text-[#D9383A]'
+                                        : 'border-[#E5DED5] bg-white text-[#5E524B] hover:text-[#1C1512]'
+                                    }`}
+                                  >
+                                    {editingArticle.main_image === img.image_url ? 'Cover' : 'Set Cover'}
+                                  </button>
+                                )}
+                              </div>
+
+                              {/* Colour tag selector */}
+                              <div>
+                                <label className="block text-[9px] font-bold uppercase tracking-wider text-[#8C827A] mb-0.5">
+                                  Colour Association:
+                                </label>
+                                <select
+                                  value={img.colour_name || ''}
+                                  onChange={(e) => {
+                                    const newColourName = e.target.value;
+                                    const newImgs = [...(editingArticle.images || [])];
+                                    newImgs[idx] = { ...newImgs[idx], colour_name: newColourName || null };
+                                    
+                                    const newCols = (editingArticle.colours || []).map((col) => {
+                                      if (col.name === newColourName && !col.image_url && !isVid) {
+                                        return { ...col, image_url: img.image_url };
+                                      }
+                                      return col;
+                                    });
+
+                                    setEditingArticle({ 
+                                      ...editingArticle, 
+                                      images: newImgs,
+                                      colours: newCols 
+                                    });
+                                  }}
+                                  className="w-full px-2 py-1 rounded border border-[#E5DED5] bg-white text-[10px] text-[#1C1512] font-medium outline-none"
+                                >
+                                  <option value="">(All / General)</option>
+                                  {editingArticle.colours?.filter((c) => c.name.trim()).map((c, i) => (
+                                    <option key={i} value={c.name}>
+                                      {c.name}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="p-6 rounded-xl border border-dashed border-[#E5DED5] text-center text-xs text-[#8C827A]">
+                        No additional photos or videos yet. Click &ldquo;+ Upload Photos / Videos&rdquo; above to select multiple files at once.
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
