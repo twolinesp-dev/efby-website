@@ -19,6 +19,7 @@ import {
   Share2
 } from 'lucide-react';
 import { Article } from '@/lib/types';
+import { formatArticleNumber, isAutoArticleNumber } from '@/lib/article-utils';
 import EnquiryModal from './EnquiryModal';
 
 interface ArticleDetailViewProps {
@@ -105,11 +106,14 @@ export default function ArticleDetailView({
     }
   };
 
+  const cleanArticleNumber = formatArticleNumber(article.article_number);
   const rawWhatsApp = liveWhatsApp.replace(/[^0-9]/g, '');
   const whatsappUrl = `https://wa.me/${rawWhatsApp}?text=${encodeURIComponent(
-    `Hello EFBY, I would like to enquire about Article Number: ${article.article_number}${
-      article.model_name ? ` (${article.model_name})` : ''
-    }${selectedColour ? ` in colour ${selectedColour}` : ''}.`
+    `Hello EFBY, I would like to enquire about ${
+      cleanArticleNumber ? `Article Number: ${cleanArticleNumber}` : (article.model_name || 'this EFBY bag')
+    }${cleanArticleNumber && article.model_name ? ` (${article.model_name})` : ''}${
+      selectedColour ? ` in colour ${selectedColour}` : ''
+    }.`
   )}`;
 
   return (
@@ -132,7 +136,9 @@ export default function ArticleDetailView({
             </>
           )}
           <span>/</span>
-          <span className="text-[#D9383A] font-bold">ARTICLE {article.article_number}</span>
+          <span className="text-[#D9383A] font-bold">
+            {cleanArticleNumber ? `ARTICLE ${cleanArticleNumber}` : (article.model_name || 'Bag Details')}
+          </span>
         </nav>
 
         {/* Main Product Showcase Grid */}
@@ -143,7 +149,7 @@ export default function ArticleDetailView({
             <div className="relative aspect-[4/5] rounded-2xl overflow-hidden bg-[#FFFDF9] border border-[#E5DED5] shadow-lg group">
               <Image
                 src={activeImage}
-                alt={article.model_name || article.article_number}
+                alt={article.model_name || cleanArticleNumber || 'EFBY Bag'}
                 fill
                 className="object-contain p-4 transition-transform duration-500 group-hover:scale-105"
                 priority
@@ -174,9 +180,11 @@ export default function ArticleDetailView({
                 <Maximize2 size={16} />
               </button>
 
-              <div className="absolute bottom-4 left-4 bg-[#1C1512]/80 backdrop-blur-sm text-white px-3 py-1 rounded text-[11px] font-mono tracking-widest uppercase">
-                {article.article_number}
-              </div>
+              {cleanArticleNumber && (
+                <div className="absolute bottom-4 left-4 bg-[#1C1512]/80 backdrop-blur-sm text-white px-3 py-1 rounded text-[11px] font-mono tracking-widest uppercase">
+                  {cleanArticleNumber}
+                </div>
+              )}
             </div>
 
             {/* Thumbnail Navigation */}
@@ -208,14 +216,16 @@ export default function ArticleDetailView({
           {/* Right: Specifications & Article Metadata Column */}
           <div className="lg:col-span-5 space-y-6">
             <div>
-              {/* PRIMARY ARTICLE NUMBER DISPLAY */}
-              <div className="inline-block bg-[#FAF0E6] text-[#D9383A] border border-[#D9383A]/30 px-3 py-1 rounded-md text-xs font-mono font-bold tracking-[0.2em] uppercase mb-2">
-                ARTICLE NO. {article.article_number}
-              </div>
+              {/* PRIMARY ARTICLE NUMBER DISPLAY (Optional) */}
+              {cleanArticleNumber && (
+                <div className="inline-block bg-[#FAF0E6] text-[#D9383A] border border-[#D9383A]/30 px-3 py-1 rounded-md text-xs font-mono font-bold tracking-[0.2em] uppercase mb-2">
+                  ARTICLE NO. {cleanArticleNumber}
+                </div>
+              )}
 
               {/* Model Name */}
               <h1 className="text-2xl sm:text-3xl lg:text-4xl font-serif font-bold text-[#1C1512] tracking-tight leading-tight">
-                {article.model_name || `Model ${article.article_number}`}
+                {article.model_name || (cleanArticleNumber ? `Model ${cleanArticleNumber}` : 'EFBY Bag Model')}
               </h1>
 
               {/* Collection Link & Availability Status */}
@@ -339,12 +349,16 @@ export default function ArticleDetailView({
                   className="w-full py-3.5 px-6 rounded-xl border border-emerald-600 bg-emerald-50 text-emerald-800 hover:bg-emerald-600 hover:text-white text-xs font-bold uppercase tracking-[0.16em] transition-colors flex items-center justify-center gap-2"
                 >
                   <PhoneCall size={16} />
-                  <span>Quick WhatsApp Enquiry ({article.article_number})</span>
+                  <span>Quick WhatsApp Enquiry{cleanArticleNumber ? ` (${cleanArticleNumber})` : ''}</span>
                 </a>
               )}
 
               <p className="text-[11px] text-center text-[#8C827A]">
-                Direct bag manufacturer enquiry. Quote <strong>{article.article_number}</strong> for rapid order processing or institutional tenders.
+                {cleanArticleNumber ? (
+                  <>Direct bag manufacturer enquiry. Quote <strong>{cleanArticleNumber}</strong> for rapid order processing or institutional tenders.</>
+                ) : (
+                  <>Direct bag manufacturer enquiry for rapid order processing or institutional tenders.</>
+                )}
               </p>
             </div>
 
@@ -355,7 +369,9 @@ export default function ArticleDetailView({
                 <span>EFBY Factory Standards & Warranty</span>
               </div>
               <ul className="space-y-1 list-disc list-inside text-[11px] text-[#5E524B]">
-                <li>Certified under unique Article Number: <strong>{article.article_number}</strong></li>
+                {cleanArticleNumber && (
+                  <li>Certified under unique Article Number: <strong>{cleanArticleNumber}</strong></li>
+                )}
                 <li>12-Month Factory Warranty on structural stitching & zippers</li>
                 <li>Direct factory dispatch with complete quality inspection</li>
               </ul>
@@ -462,20 +478,24 @@ export default function ArticleDetailView({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-              {relatedArticles.map((rel) => (
+              {relatedArticles.map((rel) => {
+                const relNum = formatArticleNumber(rel.article_number);
+                return (
                 <div key={rel.id} className="group bg-[#FFFDF9] border border-[#E5DED5] rounded-xl p-3 space-y-3">
                   <div className="relative aspect-[4/5] rounded-lg overflow-hidden bg-[#FAF7F2]">
                     <Image
                       src={rel.main_image}
-                      alt={rel.model_name || rel.article_number}
+                      alt={rel.model_name || relNum || 'EFBY Bag'}
                       fill
                       className="object-cover group-hover:scale-105 transition-transform duration-300"
                     />
                   </div>
                   <div>
-                    <span className="text-[10px] font-mono font-bold tracking-widest text-[#D9383A] uppercase block">
-                      ARTICLE {rel.article_number}
-                    </span>
+                    {!isAutoArticleNumber(rel.article_number) && (
+                      <span className="text-[10px] font-mono font-bold tracking-widest text-[#D9383A] uppercase block">
+                        ARTICLE {relNum}
+                      </span>
+                    )}
                     <h4 className="text-xs font-semibold text-[#1C1512] truncate mt-0.5">
                       {rel.model_name || 'Standard Model'}
                     </h4>
@@ -487,7 +507,8 @@ export default function ArticleDetailView({
                     View Article
                   </NextLink>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </section>
         )}
@@ -522,7 +543,7 @@ export default function ArticleDetailView({
         onClose={() => setEnquiryOpen(false)}
         article={{
           id: article.id,
-          article_number: article.article_number,
+          article_number: cleanArticleNumber,
           model_name: article.model_name,
           selected_colour: selectedColour,
         }}

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Search, X, ArrowRight, Tag, Layers } from 'lucide-react';
 import { Article, Collection } from '@/lib/types';
+import { formatArticleNumber } from '@/lib/article-utils';
 
 interface SearchModalProps {
   isOpen: boolean;
@@ -63,12 +64,14 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
         // Sort exact Article Number matches to the top
         const qUpper = query.trim().toUpperCase();
         const sortedArticles = (artData.articles || []).sort((a: Article, b: Article) => {
-          const aExact = a.article_number.toUpperCase() === qUpper;
-          const bExact = b.article_number.toUpperCase() === qUpper;
+          const aNum = formatArticleNumber(a.article_number).toUpperCase();
+          const bNum = formatArticleNumber(b.article_number).toUpperCase();
+          const aExact = Boolean(aNum) && aNum === qUpper;
+          const bExact = Boolean(bNum) && bNum === qUpper;
           if (aExact && !bExact) return -1;
           if (!aExact && bExact) return 1;
-          const aStarts = a.article_number.toUpperCase().startsWith(qUpper);
-          const bStarts = b.article_number.toUpperCase().startsWith(qUpper);
+          const aStarts = Boolean(aNum) && aNum.startsWith(qUpper);
+          const bStarts = Boolean(bNum) && bNum.startsWith(qUpper);
           if (aStarts && !bStarts) return -1;
           if (!aStarts && bStarts) return 1;
           return 0;
@@ -93,7 +96,8 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
 
   if (!isOpen) return null;
 
-  const isExactArticleMatch = articles.length > 0 && articles[0].article_number.toUpperCase() === query.trim().toUpperCase();
+  const firstArticleNum = articles.length > 0 ? formatArticleNumber(articles[0].article_number) : '';
+  const isExactArticleMatch = Boolean(firstArticleNum) && firstArticleNum.toUpperCase() === query.trim().toUpperCase();
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-[#1C1512]/60 backdrop-blur-sm flex items-start justify-center pt-16 sm:pt-24 px-4 pb-12">
@@ -198,7 +202,9 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
               </div>
 
               <div className="divide-y divide-[#E5DED5]">
-                {articles.map((art) => (
+                {articles.map((art) => {
+                  const artNum = formatArticleNumber(art.article_number);
+                  return (
                   <Link
                     key={art.id}
                     href={`/articles/${art.slug}`}
@@ -208,16 +214,18 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
                     <div className="relative w-14 h-16 rounded overflow-hidden bg-[#EFE9E1] flex-shrink-0 border border-[#E5DED5]">
                       <Image
                         src={art.main_image}
-                        alt={art.model_name || art.article_number}
+                        alt={art.model_name || artNum || 'EFBY Bag'}
                         fill
                         className="object-cover group-hover:scale-105 transition-transform duration-300"
                       />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold tracking-[0.14em] uppercase text-[#D9383A] bg-[#FAF0E6] px-2 py-0.5 rounded">
-                          ARTICLE NO. {art.article_number}
-                        </span>
+                        {artNum && (
+                          <span className="text-xs font-bold tracking-[0.14em] uppercase text-[#D9383A] bg-[#FAF0E6] px-2 py-0.5 rounded">
+                            ARTICLE NO. {artNum}
+                          </span>
+                        )}
                         {art.trending && (
                           <span className="text-[10px] font-semibold uppercase tracking-wider text-[#C5A880] border border-[#C5A880]/50 px-1.5 py-0.2 rounded">
                             Trending
@@ -233,7 +241,8 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
                     </div>
                     <ArrowRight size={16} className="text-[#8C827A] group-hover:text-[#D9383A] group-hover:translate-x-1 transition-all flex-shrink-0" />
                   </Link>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

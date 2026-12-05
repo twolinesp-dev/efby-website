@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Eye, MessageSquare, ArrowRight, Sparkles } from 'lucide-react';
 import { Article } from '@/lib/types';
+import { formatArticleNumber, isAutoArticleNumber } from '@/lib/article-utils';
 import EnquiryModal from './EnquiryModal';
 
 interface ArticleCardProps {
@@ -39,7 +40,7 @@ export default function ArticleCard({ article, showPrice = true }: ArticleCardPr
           <Link href={`/articles/${article.slug}`} className="block w-full h-full">
             <Image
               src={displayImage}
-              alt={article.model_name || article.article_number}
+              alt={article.model_name || formatArticleNumber(article.article_number) || 'EFBY Bag'}
               fill
               className="object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
               sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
@@ -85,11 +86,17 @@ export default function ArticleCard({ article, showPrice = true }: ArticleCardPr
         {/* Card Details */}
         <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between space-y-3">
           <div>
-            {/* Primary Business Identifier: ARTICLE NUMBER */}
+            {/* Primary Business Identifier: ARTICLE NUMBER (Optional) */}
             <div className="flex items-center justify-between gap-2 mb-1.5">
-              <span className="text-[11px] font-mono font-bold tracking-[0.16em] uppercase text-[#D9383A] bg-[#FAF0E6] px-2 py-0.5 rounded border border-[#D9383A]/20">
-                ARTICLE NO. {article.article_number}
-              </span>
+              {!isAutoArticleNumber(article.article_number) ? (
+                <span className="text-[11px] font-mono font-bold tracking-[0.16em] uppercase text-[#D9383A] bg-[#FAF0E6] px-2 py-0.5 rounded border border-[#D9383A]/20">
+                  ARTICLE NO. {article.article_number}
+                </span>
+              ) : (
+                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8C827A]">
+                  {article.collection_name || 'EFBY Collection'}
+                </span>
+              )}
               <span className="text-[11px] font-medium text-[#8C827A]">
                 {article.availability}
               </span>
@@ -186,7 +193,7 @@ export default function ArticleCard({ article, showPrice = true }: ArticleCardPr
         onClose={() => setEnquiryOpen(false)}
         article={{
           id: article.id,
-          article_number: article.article_number,
+          article_number: formatArticleNumber(article.article_number),
           model_name: article.model_name,
           selected_colour: activeColour,
         }}

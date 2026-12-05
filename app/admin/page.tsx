@@ -11,6 +11,7 @@ import {
   PhoneCall
 } from 'lucide-react';
 import { getCollections, getArticles, getEnquiries } from '@/lib/catalogue';
+import { formatArticleNumber } from '@/lib/article-utils';
 import { isAuthenticatedAdmin } from '@/lib/auth';
 import { redirect } from 'next/navigation';
 
@@ -203,7 +204,7 @@ export default async function AdminDashboardPage() {
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-mono font-bold tracking-wider text-[#1C1512]">
-                      {art.article_number}
+                      {formatArticleNumber(art.article_number) || 'No Article No.'}
                     </span>
                     {art.trending && (
                       <span className="text-[9px] uppercase font-bold tracking-wider text-[#D9383A] bg-red-50 px-1.5 py-0.2 rounded">

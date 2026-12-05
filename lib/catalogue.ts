@@ -2,6 +2,7 @@ import sqlite from './db';
 import { supabase, supabaseAdmin, isSupabaseConfigured } from './supabase';
 import { Collection, Article, ArticleColour, ArticleImage, Enquiry, SiteSettings, HomepageShowcase } from './types';
 import { DEFAULT_HOMEPAGE_SHOWCASE } from './showcase-defaults';
+import { formatArticleNumber } from './article-utils';
 import crypto from 'crypto';
 
 // Prefer admin client on server (bypasses RLS); fall back to anon client if needed
@@ -829,7 +830,7 @@ export async function getArticles(options: GetArticlesOptions = {}): Promise<Art
       if (options.search) {
         const term = options.search.trim().toLowerCase();
         articles = articles.filter(a =>
-          a.article_number.toLowerCase().includes(term) ||
+          formatArticleNumber(a.article_number).toLowerCase().includes(term) ||
           (a.model_name || '').toLowerCase().includes(term) ||
           (a.short_description || '').toLowerCase().includes(term) ||
           (a.collection_name || '').toLowerCase().includes(term)
@@ -1028,14 +1029,28 @@ export async function checkArticleNumberExists(articleNumber: string, excludeArt
 }
 
 export async function saveArticle(data: any): Promise<{ success: boolean; article?: Article; error?: string }> {
-  const articleNumber = (data.article_number || '').trim().toUpperCase();
-  if (!articleNumber) {
-    return { success: false, error: 'Article Number is strictly required.' };
+  const rawArticleNumber = (data.article_number || '').trim().toUpperCase();
+  const modelName = (data.model_name || '').trim();
+  const hasCustomArticleNumber = Boolean(rawArticleNumber && !rawArticleNumber.startsWith('__NONE__-'));
+
+  if (!hasCustomArticleNumber && !modelName) {
+    return { success: false, error: 'Please provide either an Article Number or a Model Name.' };
   }
 
   const isNew = !data.id;
   const articleId = data.id || `art-${crypto.randomUUID().slice(0, 8)}`;
-  const slug = (data.slug || articleNumber.toLowerCase().replace(/[^a-z0-9_-]/g, '-')).toLowerCase();
+  const articleNumber = hasCustomArticleNumber ? rawArticleNumber : `__NONE__-${articleId}`;
+
+  const baseSlugSource = hasCustomArticleNumber
+    ? rawArticleNumber
+    : `${modelName}-${articleId.replace('art-', '')}`;
+  const slug = (
+    data.slug?.trim() ||
+    baseSlugSource
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+  ).toLowerCase() || articleId;
 
   const parsedPrice = data.price !== null && data.price !== undefined && data.price !== '' ? parseFloat(data.price) : null;
   const parsedSalePrice = data.sale_price !== null && data.sale_price !== undefined && data.sale_price !== '' ? parseFloat(data.sale_price) : null;
@@ -1043,12 +1058,14 @@ export async function saveArticle(data: any): Promise<{ success: boolean; articl
   const sb = getSupabaseClient();
   if (sb) {
     try {
-      const exists = await checkArticleNumberExists(articleNumber, isNew ? undefined : articleId);
-      if (exists) {
-        return {
-          success: false,
-          error: `Article Number "${articleNumber}" is already in use. Every Article Number in EFBY must be unique.`,
-        };
+      if (hasCustomArticleNumber) {
+        const exists = await checkArticleNumberExists(articleNumber, isNew ? undefined : articleId);
+        if (exists) {
+          return {
+            success: false,
+            error: `Article Number "${articleNumber}" is already in use. Every Article Number in EFBY must be unique.`,
+          };
+        }
       }
 
       const supabaseRecord = {
@@ -1190,7 +1207,7 @@ export async function saveArticle(data: any): Promise<{ success: boolean; articl
         }
       }
 
-      const saved = await getArticleBySlugOrNumber(articleNumber, true);
+      const saved = await getArticleBySlugOrNumber(slug, true);
       return { success: true, article: saved || undefined };
     } catch (err: any) {
       return {
@@ -1207,7 +1224,7 @@ export async function saveArticle(data: any): Promise<{ success: boolean; articl
     };
   }
 
-  if (await checkArticleNumberExists(articleNumber, isNew ? undefined : articleId)) {
+  if (hasCustomArticleNumber && await checkArticleNumberExists(articleNumber, isNew ? undefined : articleId)) {
     return {
       success: false,
       error: `Article Number "${articleNumber}" is already in use. Every Article Number in EFBY must be unique.`,
@@ -1365,7 +1382,7 @@ export async function saveArticle(data: any): Promise<{ success: boolean; articl
       }
     })();
 
-    const saved = await getArticleBySlugOrNumber(articleNumber, true);
+    const saved = await getArticleBySlugOrNumber(slug, true);
     return { success: true, article: saved || undefined };
   } catch (err: any) {
     return { success: false, error: err.message };
@@ -1394,7 +1411,7 @@ export async function deleteArticle(articleId: string): Promise<boolean> {
 
 // 4. Enquiries
 export async function createEnquiry(data: {
-  article_number: string;
+  article_number?: string;
   model_name?: string;
   customer_name: string;
   phone: string;
@@ -1403,8 +1420,13 @@ export async function createEnquiry(data: {
   message?: string;
   article_id?: string;
 }): Promise<{ success: boolean; enquiryId?: string; error?: string }> {
-  if (!data.article_number || !data.customer_name || !data.phone) {
-    return { success: false, error: 'Article Number, Customer Name, and Phone number are required.' };
+  const effectiveArticleNumber =
+    data.article_number && !data.article_number.startsWith('__NONE__-')
+      ? data.article_number.trim()
+      : data.model_name?.trim() || 'General Catalogue Item';
+
+  if (!data.customer_name || !data.phone) {
+    return { success: false, error: 'Customer Name and Phone number are required.' };
   }
 
   const id = `enq-${crypto.randomUUID().slice(0, 8)}`;
@@ -1413,7 +1435,7 @@ export async function createEnquiry(data: {
     const { error } = await sb.from('enquiries').insert({
       id,
       article_id: data.article_id || null,
-      article_number: data.article_number.trim(),
+      article_number: effectiveArticleNumber,
       model_name: data.model_name?.trim() || null,
       customer_name: data.customer_name.trim(),
       phone: data.phone.trim(),
@@ -1433,7 +1455,7 @@ export async function createEnquiry(data: {
     `).run(
       id,
       data.article_id || null,
-      data.article_number.trim(),
+      effectiveArticleNumber,
       data.model_name?.trim() || null,
       data.customer_name.trim(),
       data.phone.trim(),

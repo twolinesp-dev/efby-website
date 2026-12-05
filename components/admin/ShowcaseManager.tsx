@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { Article, Collection, HomepageShowcase, ShowcaseCard } from '@/lib/types';
 import { DEFAULT_HOMEPAGE_SHOWCASE } from '@/lib/showcase-defaults';
+import { formatArticleNumber } from '@/lib/article-utils';
 
 interface ShowcaseManagerProps {
   initialShowcase: HomepageShowcase;
@@ -55,10 +56,11 @@ export default function ShowcaseManager({
 
     setShowcase((prev) => {
       const current = prev[slot];
+      const cleanNum = formatArticleNumber(art.article_number);
       const next: ShowcaseCard = {
         ...current,
-        article_badge: `ARTICLE NO. ${art.article_number}`,
-        title: art.model_name || art.article_number,
+        article_badge: cleanNum ? `ARTICLE NO. ${cleanNum}` : '',
+        title: art.model_name || cleanNum || 'EFBY Bag',
         description: art.short_description || current.description,
         image: art.main_image || current.image,
         primary_cta_href: `/articles/${art.slug}`,
@@ -165,11 +167,14 @@ export default function ShowcaseManager({
               className="px-3 py-2 rounded-lg border border-[#E5DED5] bg-[#FAF7F2] text-xs font-semibold text-[#1C1512] outline-none focus:border-[#1C1512]"
             >
               <option value="">Quick-fill from existing article...</option>
-              {articles.map((art) => (
-                <option key={art.id} value={art.id}>
-                  {art.article_number} — {art.model_name || 'Unnamed Model'}
-                </option>
-              ))}
+              {articles.map((art) => {
+                const cleanNum = formatArticleNumber(art.article_number);
+                return (
+                  <option key={art.id} value={art.id}>
+                    {cleanNum ? `${cleanNum} — ` : ''}{art.model_name || 'Unnamed Model'}
+                  </option>
+                );
+              })}
             </select>
           </div>
         </div>

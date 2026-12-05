@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { X, Send, CheckCircle2, MessageSquare, PhoneCall, AlertCircle } from 'lucide-react';
+import { formatArticleNumber } from '@/lib/article-utils';
 import { Article } from '@/lib/types';
 
 interface EnquiryModalProps {
@@ -91,11 +92,14 @@ export default function EnquiryModal({ isOpen, onClose, article, whatsappNumber 
     }
   };
 
+  const cleanArticleNumber = formatArticleNumber(article.article_number);
   const rawNumber = activeWhatsApp.replace(/[^0-9]/g, '');
   const whatsappUrl = `https://wa.me/${rawNumber}?text=${encodeURIComponent(
-    `Hello EFBY, I would like to enquire about Article Number: ${article.article_number}${
-      article.model_name ? ` (${article.model_name})` : ''
-    }${selectedColour ? ` in colour ${selectedColour}` : ''}.`
+    `Hello EFBY, I would like to enquire about ${
+      cleanArticleNumber ? `Article Number: ${cleanArticleNumber}` : (article.model_name || 'this EFBY bag')
+    }${cleanArticleNumber && article.model_name ? ` (${article.model_name})` : ''}${
+      selectedColour ? ` in colour ${selectedColour}` : ''
+    }.`
   )}`;
 
   return (
@@ -110,9 +114,13 @@ export default function EnquiryModal({ isOpen, onClose, article, whatsappNumber 
               Official Catalogue Enquiry
             </span>
             <h3 className="text-lg sm:text-xl font-bold tracking-tight">
-              ARTICLE NO. <span className="text-[#D9383A]">{article.article_number}</span>
+              {cleanArticleNumber ? (
+                <>ARTICLE NO. <span className="text-[#D9383A]">{cleanArticleNumber}</span></>
+              ) : (
+                <span>{article.model_name || 'EFBY Bag Model'}</span>
+              )}
             </h3>
-            {article.model_name && (
+            {cleanArticleNumber && article.model_name && (
               <p className="text-xs text-[#E8DFD5] mt-0.5">{article.model_name}</p>
             )}
           </div>
@@ -133,8 +141,13 @@ export default function EnquiryModal({ isOpen, onClose, article, whatsappNumber 
               </div>
               <h4 className="text-xl font-bold text-[#1C1512]">Enquiry Received</h4>
               <p className="text-sm text-[#5E524B] max-w-sm mx-auto leading-relaxed">
-                Thank you, <strong>{customerName}</strong>. Your enquiry for Article{' '}
-                <strong className="text-[#1C1512]">{article.article_number}</strong> has been logged into our secure system. An EFBY customer representative will reach out to you shortly.
+                Thank you, <strong>{customerName}</strong>. Your enquiry for{' '}
+                {cleanArticleNumber ? (
+                  <>Article <strong className="text-[#1C1512]">{cleanArticleNumber}</strong></>
+                ) : (
+                  <strong className="text-[#1C1512]">{article.model_name || 'this EFBY model'}</strong>
+                )}{' '}
+                has been logged into our secure system. An EFBY customer representative will reach out to you shortly.
               </p>
               <div className="pt-4 flex flex-col sm:flex-row gap-3 justify-center">
                 <a

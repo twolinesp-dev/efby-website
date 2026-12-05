@@ -22,6 +22,7 @@ import {
   ChevronDown
 } from 'lucide-react';
 import { Article, Collection, ArticleColour, ArticleImage } from '@/lib/types';
+import { formatArticleNumber, isAutoArticleNumber } from '@/lib/article-utils';
 
 interface ArticleCatalogueManagerProps {
   initialArticles: Article[];
@@ -53,7 +54,7 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
       // Search
       if (searchQuery.trim()) {
         const q = searchQuery.trim().toLowerCase();
-        const numMatch = art.article_number.toLowerCase().includes(q);
+        const numMatch = formatArticleNumber(art.article_number).toLowerCase().includes(q);
         const nameMatch = art.model_name?.toLowerCase().includes(q);
         if (!numMatch && !nameMatch) return false;
       }
@@ -113,6 +114,7 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
   const handleEdit = (art: Article) => {
     setEditingArticle({
       ...art,
+      article_number: formatArticleNumber(art.article_number),
       colours: art.colours ? [...art.colours] : [],
       images: art.images ? [...art.images] : [],
     });
@@ -121,19 +123,20 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
     setIsEditorOpen(true);
   };
 
-  // Duplicate Article (Requirement 6: "When duplicating an article, do not publish it automatically with the original Article Number. Require the administrator to enter a new unique Article Number before publishing.")
+  // Duplicate Article
   const handleDuplicate = (art: Article) => {
+    const cleanNum = formatArticleNumber(art.article_number);
     setEditingArticle({
       ...art,
       id: undefined, // Cleared ID so it saves as new
-      article_number: `${art.article_number}-COPY`, // Force modification
-      model_name: `${art.model_name || ''} (Duplicate)`,
+      article_number: cleanNum ? `${cleanNum}-COPY` : '',
+      model_name: `${art.model_name || ''} (Duplicate)`.trim(),
       publication_status: 'draft', // Saved as draft automatically
       slug: '',
       colours: art.colours ? [...art.colours] : [],
       images: art.images ? [...art.images] : [],
     });
-    setFormError('Duplicated as a Draft. Please assign a new, unique Article Number before publishing.');
+    setFormError('Duplicated as a Draft. Update details or assign a unique Article Number if desired.');
     setActiveTab('essential');
     setIsEditorOpen(true);
   };
@@ -270,8 +273,8 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
     e.preventDefault();
     setFormError('');
 
-    if (!editingArticle?.article_number?.trim()) {
-      setFormError('Article Number is mandatory.');
+    if (!editingArticle?.article_number?.trim() && !editingArticle?.model_name?.trim()) {
+      setFormError('Please provide either a Model Name or an Article Number.');
       setActiveTab('essential');
       return;
     }
@@ -321,7 +324,7 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
               Article Catalogue Management
             </h2>
             <p className="text-xs text-[#5E524B]">
-              Every bag model is catalogued under a strictly unique <strong>Article Number</strong>.
+              Catalogued bag models with optional unique <strong>Article Numbers</strong>.
             </p>
           </div>
 
@@ -410,7 +413,7 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
                       <div className="relative w-12 h-14 rounded-lg overflow-hidden bg-[#FAF7F2] border border-[#E5DED5]">
                         <Image
                           src={art.main_image}
-                          alt={art.article_number}
+                          alt={art.model_name || formatArticleNumber(art.article_number) || 'Bag Article'}
                           fill
                           className="object-cover"
                         />
@@ -419,7 +422,11 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
 
                     {/* Article Number */}
                     <td className="py-3 px-4 font-mono font-bold text-[#D9383A]">
-                      {art.article_number}
+                      {isAutoArticleNumber(art.article_number) ? (
+                        <span className="text-[#8C827A] font-sans font-normal">—</span>
+                      ) : (
+                        art.article_number
+                      )}
                     </td>
 
                     {/* Model Name */}
@@ -542,7 +549,9 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
                   Bag Model Catalogue Editor
                 </span>
                 <h3 className="text-lg sm:text-xl font-serif font-bold tracking-wide text-white">
-                  {editingArticle.id ? `Edit Article: ${editingArticle.article_number}` : 'Create New Bag Article'}
+                  {editingArticle.id
+                    ? `Edit Article: ${formatArticleNumber(editingArticle.article_number) || editingArticle.model_name || 'Bag Model'}`
+                    : 'Create New Bag Article'}
                 </h3>
               </div>
               <button
@@ -629,28 +638,27 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
               {activeTab === 'essential' && (
                 <div className="space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {/* Article Number (Mandatory and Unique) */}
+                    {/* Article Number (Optional and Unique if provided) */}
                     <div>
                       <label className="block text-[11px] font-bold uppercase tracking-wider text-[#1C1512] mb-1">
-                        Article Number <span className="text-[#D9383A]">* (Unique Business ID)</span>
+                        Article Number <span className="text-[#8C827A] font-normal">(Optional)</span>
                       </label>
                       <input
                         type="text"
-                        required
-                        value={editingArticle.article_number || ''}
+                        value={formatArticleNumber(editingArticle.article_number)}
                         onChange={(e) => setEditingArticle({ ...editingArticle, article_number: e.target.value.toUpperCase() })}
                         placeholder="e.g. EF-HB-001"
                         className="w-full px-3.5 py-2.5 rounded-lg border border-[#E5DED5] bg-[#FFFDF9] font-mono text-sm font-bold text-[#1C1512] focus:border-[#1C1512] outline-none"
                       />
                       <span className="text-[10px] text-[#8C827A] mt-1 block">
-                        Exact model code. Must be strictly unique across the entire EFBY catalogue.
+                        Optional model code. If entered, it must be unique across the EFBY catalogue.
                       </span>
                     </div>
 
                     {/* Model Name */}
                     <div>
                       <label className="block text-[11px] font-bold uppercase tracking-wider text-[#1C1512] mb-1">
-                        Model Name (Optional)
+                        Model Name {!editingArticle.article_number?.trim() && <span className="text-[#D9383A]">*</span>}
                       </label>
                       <input
                         type="text"
@@ -1406,9 +1414,16 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
               Delete Bag Article?
             </h3>
             <p className="text-xs text-[#5E524B] leading-relaxed">
-              Are you sure you want to permanently delete Article{' '}
-              <strong className="text-[#D9383A] font-mono">{articleToDelete.article_number}</strong>
-              {articleToDelete.model_name ? ` (${articleToDelete.model_name})` : ''}? This action cannot be undone.
+              Are you sure you want to permanently delete{' '}
+              {!isAutoArticleNumber(articleToDelete.article_number) ? (
+                <>
+                  Article <strong className="text-[#D9383A] font-mono">{articleToDelete.article_number}</strong>
+                  {articleToDelete.model_name ? ` (${articleToDelete.model_name})` : ''}
+                </>
+              ) : (
+                <strong className="text-[#1C1512]">{articleToDelete.model_name || 'this bag article'}</strong>
+              )}
+              ? This action cannot be undone.
             </p>
             <div className="flex items-center justify-end gap-3 pt-2">
               <button

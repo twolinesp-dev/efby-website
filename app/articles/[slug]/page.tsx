@@ -2,6 +2,7 @@ import React from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getArticleBySlugOrNumber, getArticles, getSiteSettings } from '@/lib/catalogue';
+import { formatArticleNumber } from '@/lib/article-utils';
 import ArticleDetailView from '@/components/ArticleDetailView';
 
 interface Props {
@@ -19,10 +20,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       title: 'Article Not Found | EFBY Catalogue',
     };
   }
-  const title = `ARTICLE NO. ${article.article_number} — ${article.model_name || 'EFBY Bag Model'}`;
+  const cleanNum = formatArticleNumber(article.article_number);
+  const title = cleanNum
+    ? `ARTICLE NO. ${cleanNum} — ${article.model_name || 'EFBY Bag Model'}`
+    : `${article.model_name || 'EFBY Bag Model'}`;
   return {
     title: `${title} | EFBY`,
-    description: article.short_description || `View full specifications, colours, and enquiry details for EFBY Article Number ${article.article_number}.`,
+    description: article.short_description || `View full specifications, colours, and enquiry details for ${title}.`,
     openGraph: {
       title,
       description: article.short_description || undefined,
@@ -31,7 +35,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
           url: article.main_image,
           width: 800,
           height: 1000,
-          alt: `EFBY Article ${article.article_number}`,
+          alt: title,
         },
       ],
     },
