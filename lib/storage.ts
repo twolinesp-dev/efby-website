@@ -5,6 +5,15 @@ import { supabaseAdmin, isSupabaseConfigured } from './supabase';
 
 const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/svg+xml'];
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
+const BUCKET_NAME = 'efby-catalog';
+
+async function ensureBucketExists() {
+  if (!supabaseAdmin) return;
+  const { data: buckets } = await supabaseAdmin.storage.listBuckets();
+  if (!buckets?.some((b) => b.name === BUCKET_NAME)) {
+    await supabaseAdmin.storage.createBucket(BUCKET_NAME, { public: true });
+  }
+}
 
 export async function saveUploadedFile(file: File): Promise<{ success: boolean; url?: string; error?: string }> {
   // 1. Validation
@@ -24,27 +33,49 @@ export async function saveUploadedFile(file: File): Promise<{ success: boolean; 
   // 2. Upload to Supabase Storage if configured
   if (isSupabaseConfigured && supabaseAdmin) {
     try {
-      const { data, error } = await supabaseAdmin.storage
-        .from('efby-catalog')
+      let { error } = await supabaseAdmin.storage
+        .from(BUCKET_NAME)
         .upload(cleanName, buffer, {
           contentType: file.type,
           upsert: true,
         });
 
-      if (error) {
-        console.warn('Supabase storage upload failed, falling back to local persistent storage:', error.message);
-      } else {
+      if (error && error.message?.toLowerCase().includes('bucket')) {
+        await ensureBucketExists();
+        const retry = await supabaseAdmin.storage
+          .from(BUCKET_NAME)
+          .upload(cleanName, buffer, {
+            contentType: file.type,
+            upsert: true,
+          });
+        error = retry.error;
+      }
+
+      if (!error) {
         const { data: publicData } = supabaseAdmin.storage
-          .from('efby-catalog')
+          .from(BUCKET_NAME)
           .getPublicUrl(cleanName);
         return { success: true, url: publicData.publicUrl };
       }
+
+      if (process.env.VERCEL) {
+        return { success: false, error: `Supabase storage upload failed: ${error.message}` };
+      }
+      console.warn('Supabase storage upload failed, falling back to local persistent storage:', error.message);
     } catch (err: any) {
+      if (process.env.VERCEL) {
+        return { success: false, error: `Supabase storage error: ${err.message}` };
+      }
       console.warn('Supabase storage error, using local storage fallback:', err.message);
     }
+  } else if (process.env.VERCEL) {
+    return {
+      success: false,
+      error: 'Image upload requires Supabase Storage on Vercel. Configure Supabase environment variables.',
+    };
   }
 
-  // 3. Persistent Local Storage Fallback (/public/uploads)
+  // 3. Persistent Local Storage Fallback (/public/uploads) for local dev
   try {
     const uploadDir = path.join(process.cwd(), 'public', 'uploads');
     if (!fs.existsSync(uploadDir)) {

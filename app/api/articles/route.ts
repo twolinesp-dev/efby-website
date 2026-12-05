@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { getArticles, saveArticle, checkArticleNumberExists } from '@/lib/catalogue';
+import { revalidatePath } from 'next/cache';
+import { getArticles, saveArticle } from '@/lib/catalogue';
 import { isAuthenticatedAdmin } from '@/lib/auth';
 
 export async function GET(request: Request) {
@@ -18,7 +19,7 @@ export async function GET(request: Request) {
     const wantUnpublished = searchParams.get('include_unpublished') === 'true';
     const isAuth = wantUnpublished ? await isAuthenticatedAdmin() : false;
 
-    const articles = getArticles({
+    const articles = await getArticles({
       collectionSlug,
       trendingOnly: trending,
       newArrivalOnly: newArrival,
@@ -44,12 +45,13 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const result = saveArticle(body);
+    const result = await saveArticle(body);
 
     if (!result.success) {
       return NextResponse.json({ error: result.error }, { status: 400 });
     }
 
+    revalidatePath('/', 'layout');
     return NextResponse.json({ success: true, article: result.article });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });

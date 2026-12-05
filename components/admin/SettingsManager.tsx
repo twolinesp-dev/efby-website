@@ -12,11 +12,13 @@ export default function SettingsManager({ initialSettings }: SettingsManagerProp
   const [settings, setSettings] = useState<SiteSettings>(initialSettings);
   const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     setSuccess(false);
+    setErrorMessage('');
 
     try {
       const res = await fetch('/api/settings', {
@@ -24,11 +26,17 @@ export default function SettingsManager({ initialSettings }: SettingsManagerProp
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(settings),
       });
-      if (res.ok) {
-        setSuccess(true);
-        setTimeout(() => setSuccess(false), 3000);
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to update settings.');
       }
-    } catch (err) {
+      if (data.settings) {
+        setSettings(data.settings);
+      }
+      setSuccess(true);
+      setTimeout(() => setSuccess(false), 3000);
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Settings save failed.');
       console.error('Settings save failed:', err);
     } finally {
       setSaving(false);
@@ -50,6 +58,13 @@ export default function SettingsManager({ initialSettings }: SettingsManagerProp
         <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs flex items-center gap-2">
           <Check size={16} />
           <span>Settings updated successfully. All changes are live on the website.</span>
+        </div>
+      )}
+
+      {errorMessage && (
+        <div className="p-4 bg-red-50 border border-red-200 text-red-800 rounded-xl text-xs flex items-center gap-2">
+          <AlertCircle size={16} />
+          <span>{errorMessage}</span>
         </div>
       )}
 

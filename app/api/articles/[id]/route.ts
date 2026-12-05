@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { getArticleBySlugOrNumber, deleteArticle } from '@/lib/catalogue';
 import { isAuthenticatedAdmin } from '@/lib/auth';
 
@@ -9,7 +10,7 @@ export async function GET(
   try {
     const { id } = await params;
     const isAuth = await isAuthenticatedAdmin();
-    const article = getArticleBySlugOrNumber(id, isAuth);
+    const article = await getArticleBySlugOrNumber(id, isAuth);
 
     if (!article) {
       return NextResponse.json({ error: 'Article not found' }, { status: 404 });
@@ -32,11 +33,12 @@ export async function DELETE(
     }
 
     const { id } = await params;
-    const ok = deleteArticle(id);
+    const ok = await deleteArticle(id);
     if (!ok) {
       return NextResponse.json({ error: 'Article not found or could not be deleted' }, { status: 404 });
     }
 
+    revalidatePath('/', 'layout');
     return NextResponse.json({ success: true, message: 'Article deleted successfully' });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });

@@ -4,6 +4,7 @@ import { isAuthenticatedAdmin } from '@/lib/auth';
 import { redirect } from 'next/navigation';
 import EnquiryManager from '@/components/admin/EnquiryManager';
 
+export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export default async function AdminEnquiriesPage() {
@@ -12,6 +13,6 @@ export default async function AdminEnquiriesPage() {
     redirect('/admin/login');
   }
 
-  const enquiries = getEnquiries();
+  const enquiries = await getEnquiries();
   return <EnquiryManager initialEnquiries={enquiries} />;
 }

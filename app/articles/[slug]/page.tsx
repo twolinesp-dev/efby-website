@@ -8,11 +8,12 @@ interface Props {
   params: Promise<{ slug: string }>;
 }
 
+export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const article = getArticleBySlugOrNumber(slug);
+  const article = await getArticleBySlugOrNumber(slug);
   if (!article) {
     return {
       title: 'Article Not Found | EFBY Catalogue',
@@ -39,7 +40,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ArticlePage({ params }: Props) {
   const { slug } = await params;
-  const article = getArticleBySlugOrNumber(slug);
+  const article = await getArticleBySlugOrNumber(slug);
 
   if (!article) {
     notFound();
@@ -48,12 +49,12 @@ export default async function ArticlePage({ params }: Props) {
   // Get related articles from the same collection
   let relatedArticles: import('@/lib/types').Article[] = [];
   if (article.collection_slug) {
-    relatedArticles = getArticles({ collectionSlug: article.collection_slug })
+    relatedArticles = (await getArticles({ collectionSlug: article.collection_slug }))
       .filter((a) => a.id !== article.id)
       .slice(0, 4);
   }
 
-  const settings = getSiteSettings();
+  const settings = await getSiteSettings();
 
   return (
     <div className="py-8 sm:py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">

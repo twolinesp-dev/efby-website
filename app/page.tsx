@@ -17,16 +17,17 @@ import { getCollections, getArticles, getSiteSettings } from '@/lib/catalogue';
 import CollectionCard from '@/components/CollectionCard';
 import ArticleCard from '@/components/ArticleCard';
 
+export const dynamic = 'force-dynamic';
 export const revalidate = 0; // Always fresh from database
 
 export default async function HomePage() {
-  const collections = getCollections().filter(c => !c.is_hidden);
+  const collections = (await getCollections()).filter(c => !c.is_hidden);
   const featuredCollections = collections.filter(c => c.is_featured).slice(0, 4);
   const regularCollections = collections.slice(0, 6);
 
-  const trendingArticles = getArticles({ trendingOnly: true, limit: 4 });
-  const newlyLaunchedArticles = getArticles({ newArrivalOnly: true, limit: 4 });
-  const settings = getSiteSettings();
+  const trendingArticles = await getArticles({ trendingOnly: true, limit: 4 });
+  const newlyLaunchedArticles = await getArticles({ newArrivalOnly: true, limit: 4 });
+  const settings = await getSiteSettings();
 
   return (
     <div className="space-y-20 sm:space-y-28 pb-24">

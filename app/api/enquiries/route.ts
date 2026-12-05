@@ -5,7 +5,7 @@ import { isAuthenticatedAdmin } from '@/lib/auth';
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const result = createEnquiry(body);
+    const result = await createEnquiry(body);
 
     if (!result.success) {
       return NextResponse.json({ error: result.error }, { status: 400 });
@@ -28,7 +28,7 @@ export async function GET() {
       return NextResponse.json({ error: 'Unauthorized. Administrator credentials required to view enquiries.' }, { status: 401 });
     }
 
-    const enquiries = getEnquiries();
+    const enquiries = await getEnquiries();
     return NextResponse.json({ enquiries });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
@@ -47,7 +47,7 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: 'Enquiry ID and status are required' }, { status: 400 });
     }
 
-    const ok = updateEnquiryStatus(id, status, notes);
+    const ok = await updateEnquiryStatus(id, status, notes);
     return NextResponse.json({ success: ok });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });

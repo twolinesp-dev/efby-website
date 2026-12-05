@@ -14,13 +14,16 @@ import {
 } from 'lucide-react';
 import { getSiteSettings } from '@/lib/catalogue';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 export const metadata = {
   title: 'Contact EFBY | Direct Bag Manufacturer & Luxury Atelier',
   description: 'Connect with EFBY Bag Manufacturer. Direct inquiries, wholesale distribution, corporate lots, and bespoke luxury handbag atelier consultations.',
 };
 
 export default async function ContactPage() {
-  const settings = getSiteSettings();
+  const settings = await getSiteSettings();
   const rawWhatsApp = (settings.whatsapp_number || '+919847000000').replace(/[^0-9]/g, '');
 
   return (

@@ -4,6 +4,7 @@ import { isAuthenticatedAdmin } from '@/lib/auth';
 import { redirect } from 'next/navigation';
 import ArticleCatalogueManager from '@/components/admin/ArticleCatalogueManager';
 
+export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export default async function AdminArticlesPage() {
@@ -12,8 +13,8 @@ export default async function AdminArticlesPage() {
     redirect('/admin/login');
   }
 
-  const articles = getArticles({ includeUnpublished: true });
-  const collections = getCollections(true);
+  const articles = await getArticles({ includeUnpublished: true });
+  const collections = await getCollections(true);
 
   return (
     <ArticleCatalogueManager

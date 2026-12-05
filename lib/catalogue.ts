@@ -1,8 +1,29 @@
 import sqlite from './db';
+import { supabase, supabaseAdmin, isSupabaseConfigured } from './supabase';
 import { Collection, Article, ArticleColour, ArticleImage, Enquiry, SiteSettings } from './types';
 import crypto from 'crypto';
 
-// Ensure seed data exists
+// Prefer admin client on server (bypasses RLS); fall back to anon client if needed
+function getSupabaseClient() {
+  if (!isSupabaseConfigured) return null;
+  return supabaseAdmin || supabase;
+}
+
+function isNetworkOrConfigError(err: any): boolean {
+  const msg = String(err?.message || err || '').toLowerCase();
+  const code = String(err?.cause?.code || err?.code || '').toLowerCase();
+  return (
+    msg.includes('fetch failed') ||
+    msg.includes('enotfound') ||
+    msg.includes('econnrefused') ||
+    msg.includes('etimedout') ||
+    code === 'enotfound' ||
+    code === 'econnrefused' ||
+    code === 'etimedout'
+  );
+}
+
+// Ensure seed data exists in local SQLite
 export function seedInitialData() {
   const collectionCount = sqlite.prepare('SELECT COUNT(*) as count FROM collections').get() as { count: number };
   if (collectionCount.count > 0) {
@@ -113,7 +134,6 @@ export function seedInitialData() {
     }
   })();
 
-  // Seed sample Articles with unique Article Numbers
   const sampleArticles = [
     {
       id: 'art-001',
@@ -363,20 +383,12 @@ export function seedInitialData() {
       insertArticle.run(a);
       insertMembership.run(`mem-${a.id}`, a.id, a.primary_collection_id);
 
-      // Gallery
       let order = 1;
       for (const img of a.gallery) {
-        insertImage.run(
-          `img-${a.id}-${order}`,
-          a.id,
-          img,
-          order,
-          order === 1 ? 1 : 0
-        );
+        insertImage.run(`img-${a.id}-${order}`, a.id, img, order, order === 1 ? 1 : 0);
         order++;
       }
 
-      // Colours
       let cOrder = 1;
       for (const col of a.colours) {
         insertColour.run(
@@ -392,7 +404,6 @@ export function seedInitialData() {
     }
   })();
 
-  // Seed default site settings
   const settings = [
     { key: 'whatsapp_number', value: '+919847000000', description: 'Business WhatsApp for enquiries' },
     { key: 'contact_phone', value: '+91 9847 000 000', description: 'Customer support hotline' },
@@ -411,17 +422,202 @@ export function seedInitialData() {
   }
 }
 
-// Auto-seed on load safely
 try {
   seedInitialData();
 } catch (e) {
   console.warn('seedInitialData notice:', e);
 }
 
+// --- SHARED FORMATTING HELPERS ---
+
+function mapSupabaseArticle(row: any, collectionMap: Map<string, { name: string; slug: string }>): Article {
+  const col = row.primary_collection_id ? collectionMap.get(row.primary_collection_id) : undefined;
+  const rawColours = Array.isArray(row.article_colours) ? row.article_colours : [];
+  const rawImages = Array.isArray(row.article_images) ? row.article_images : [];
+
+  const colours: ArticleColour[] = [...rawColours]
+    .sort((a, b) => (a.display_order || 0) - (b.display_order || 0))
+    .map((c) => ({
+      id: c.id,
+      article_id: c.article_id,
+      name: c.name,
+      hex_code: c.hex_code,
+      secondary_hex: c.secondary_hex || null,
+      display_order: c.display_order,
+      is_available: c.is_available !== false,
+      image_url: c.image_url || null,
+    }));
+
+  const images: ArticleImage[] = [...rawImages]
+    .sort((a, b) => {
+      const pDiff = (b.is_primary ? 1 : 0) - (a.is_primary ? 1 : 0);
+      if (pDiff !== 0) return pDiff;
+      return (a.display_order || 0) - (b.display_order || 0);
+    })
+    .map((img) => ({
+      id: img.id,
+      article_id: img.article_id,
+      image_url: img.image_url,
+      caption: img.caption || null,
+      display_order: img.display_order,
+      colour_name: img.colour_name || null,
+      is_primary: Boolean(img.is_primary),
+    }));
+
+  return {
+    id: row.id,
+    article_number: row.article_number,
+    model_name: row.model_name,
+    slug: row.slug,
+    primary_collection_id: row.primary_collection_id,
+    collection_name: col?.name || null,
+    collection_slug: col?.slug || null,
+    short_description: row.short_description,
+    full_description: row.full_description,
+    main_image: row.main_image,
+    publication_status: row.publication_status,
+    trending: Boolean(row.trending),
+    new_arrival: Boolean(row.new_arrival),
+    launch_date: row.launch_date,
+    featured: Boolean(row.featured),
+    display_price: Boolean(row.display_price),
+    price: row.price !== null && row.price !== undefined ? Number(row.price) : null,
+    sale_price: row.sale_price !== null && row.sale_price !== undefined ? Number(row.sale_price) : null,
+    availability: row.availability || 'In Stock',
+    materials: row.materials,
+    dimensions: row.dimensions,
+    capacity: row.capacity,
+    weight: row.weight,
+    compartments: row.compartments,
+    features: row.features,
+    display_order: Number(row.display_order || 0),
+    seo_title: row.seo_title,
+    seo_description: row.seo_description,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    colours,
+    images,
+  };
+}
+
+function formatSqliteArticle(row: any, includeRelations = true): Article {
+  const article: Article = {
+    id: row.id,
+    article_number: row.article_number,
+    model_name: row.model_name,
+    slug: row.slug,
+    primary_collection_id: row.primary_collection_id,
+    collection_name: row.collection_name,
+    collection_slug: row.collection_slug,
+    short_description: row.short_description,
+    full_description: row.full_description,
+    main_image: row.main_image,
+    publication_status: row.publication_status,
+    trending: Boolean(row.trending),
+    new_arrival: Boolean(row.new_arrival),
+    launch_date: row.launch_date,
+    featured: Boolean(row.featured),
+    display_price: Boolean(row.display_price),
+    price: row.price ? Number(row.price) : null,
+    sale_price: row.sale_price ? Number(row.sale_price) : null,
+    availability: row.availability || 'In Stock',
+    materials: row.materials,
+    dimensions: row.dimensions,
+    capacity: row.capacity,
+    weight: row.weight,
+    compartments: row.compartments,
+    features: row.features,
+    display_order: Number(row.display_order || 0),
+    seo_title: row.seo_title,
+    seo_description: row.seo_description,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+
+  if (includeRelations) {
+    const colours = sqlite.prepare(`
+      SELECT * FROM article_colours 
+      WHERE article_id = ? 
+      ORDER BY display_order ASC
+    `).all(row.id) as any[];
+
+    article.colours = colours.map(c => ({
+      id: c.id,
+      article_id: c.article_id,
+      name: c.name,
+      hex_code: c.hex_code,
+      secondary_hex: c.secondary_hex || null,
+      display_order: c.display_order,
+      is_available: Boolean(c.is_available),
+      image_url: c.image_url || null,
+    }));
+
+    const images = sqlite.prepare(`
+      SELECT * FROM article_images 
+      WHERE article_id = ? 
+      ORDER BY is_primary DESC, display_order ASC
+    `).all(row.id) as any[];
+
+    article.images = images.map(img => ({
+      id: img.id,
+      article_id: img.article_id,
+      image_url: img.image_url,
+      caption: img.caption,
+      display_order: img.display_order,
+      colour_name: img.colour_name,
+      is_primary: Boolean(img.is_primary),
+    }));
+  }
+
+  return article;
+}
+
 // --- CATALOGUE API FUNCTIONS ---
 
 // 1. Collections
-export function getCollections(includeHidden = false): Collection[] {
+export async function getCollections(includeHidden = false): Promise<Collection[]> {
+  const sb = getSupabaseClient();
+  if (sb) {
+    try {
+      let query = sb
+        .from('collections')
+        .select('*')
+        .order('display_order', { ascending: true })
+        .order('name', { ascending: true });
+
+      if (!includeHidden) {
+        query = query.eq('is_hidden', false);
+      }
+
+      const { data: cols, error } = await query;
+      if (error) throw error;
+
+      const { data: artCounts, error: cntError } = await sb
+        .from('articles')
+        .select('primary_collection_id')
+        .eq('publication_status', 'published');
+
+      if (cntError) throw cntError;
+
+      const countMap = new Map<string, number>();
+      for (const a of artCounts || []) {
+        if (a.primary_collection_id) {
+          countMap.set(a.primary_collection_id, (countMap.get(a.primary_collection_id) || 0) + 1);
+        }
+      }
+
+      return (cols || []).map(r => ({
+        ...r,
+        is_hidden: Boolean(r.is_hidden),
+        is_featured: Boolean(r.is_featured),
+        article_count: countMap.get(r.id) || 0,
+      }));
+    } catch (err) {
+      if (!isNetworkOrConfigError(err)) throw err;
+      console.warn('Supabase unreachable in getCollections, falling back to SQLite:', (err as any)?.message);
+    }
+  }
+
   let query = `
     SELECT c.*, 
       (SELECT COUNT(*) FROM articles a 
@@ -433,7 +629,7 @@ export function getCollections(includeHidden = false): Collection[] {
     query += ` WHERE c.is_hidden = 0`;
   }
   query += ` ORDER BY c.display_order ASC, c.name ASC`;
-  
+
   const rows = sqlite.prepare(query).all() as any[];
   return rows.map(r => ({
     ...r,
@@ -443,8 +639,76 @@ export function getCollections(includeHidden = false): Collection[] {
   }));
 }
 
-export function getCollectionBySlug(slug: string): Collection | null {
-  // Support dynamic special collections
+export async function getCollectionBySlug(slug: string): Promise<Collection | null> {
+  const sb = getSupabaseClient();
+  if (sb) {
+    try {
+      if (slug === 'trending') {
+        const { count, error } = await sb
+          .from('articles')
+          .select('*', { count: 'exact', head: true })
+          .eq('trending', true)
+          .eq('publication_status', 'published');
+        if (error) throw error;
+        return {
+          id: 'dynamic-trending',
+          slug: 'trending',
+          name: 'Trending',
+          description: 'The most popular, sought-after EFBY bag models celebrated for exceptional performance and design.',
+          cover_image: '/uploads/web_1775723735904-tpf6ow.webp',
+          display_order: 0,
+          is_hidden: false,
+          is_featured: true,
+          article_count: count || 0,
+        };
+      }
+
+      if (slug === 'newly-launched') {
+        const { count, error } = await sb
+          .from('articles')
+          .select('*', { count: 'exact', head: true })
+          .eq('new_arrival', true)
+          .eq('publication_status', 'published');
+        if (error) throw error;
+        return {
+          id: 'dynamic-newly-launched',
+          slug: 'newly-launched',
+          name: 'Newly Launched',
+          description: 'Fresh from our design atelier. Discover the newest EFBY releases, experimental fabrications, and seasonal editions.',
+          cover_image: '/uploads/web_1775897350654-4l27fk.webp',
+          display_order: 0,
+          is_hidden: false,
+          is_featured: true,
+          article_count: count || 0,
+        };
+      }
+
+      const { data: row, error } = await sb
+        .from('collections')
+        .select('*')
+        .eq('slug', slug)
+        .maybeSingle();
+      if (error) throw error;
+      if (!row) return null;
+
+      const { count } = await sb
+        .from('articles')
+        .select('*', { count: 'exact', head: true })
+        .eq('primary_collection_id', row.id)
+        .eq('publication_status', 'published');
+
+      return {
+        ...row,
+        is_hidden: Boolean(row.is_hidden),
+        is_featured: Boolean(row.is_featured),
+        article_count: count || 0,
+      };
+    } catch (err) {
+      if (!isNetworkOrConfigError(err)) throw err;
+      console.warn('Supabase unreachable in getCollectionBySlug, falling back to SQLite:', (err as any)?.message);
+    }
+  }
+
   if (slug === 'trending') {
     const count = sqlite.prepare(`
       SELECT COUNT(*) as count FROM articles 
@@ -500,7 +764,7 @@ export function getCollectionBySlug(slug: string): Collection | null {
 }
 
 // 2. Articles
-interface GetArticlesOptions {
+export interface GetArticlesOptions {
   collectionSlug?: string;
   trendingOnly?: boolean;
   newArrivalOnly?: boolean;
@@ -512,9 +776,109 @@ interface GetArticlesOptions {
   limit?: number;
 }
 
-export function getArticles(options: GetArticlesOptions = {}): Article[] {
-  let conditions: string[] = [];
-  let params: any[] = [];
+export async function getArticles(options: GetArticlesOptions = {}): Promise<Article[]> {
+  const sb = getSupabaseClient();
+  if (sb) {
+    try {
+      const { data: colsData, error: colsError } = await sb
+        .from('collections')
+        .select('id, name, slug');
+      if (colsError) throw colsError;
+
+      const collectionMap = new Map<string, { name: string; slug: string }>();
+      let targetCollectionId: string | null = null;
+      for (const c of colsData || []) {
+        collectionMap.set(c.id, { name: c.name, slug: c.slug });
+        if (options.collectionSlug && c.slug === options.collectionSlug) {
+          targetCollectionId = c.id;
+        }
+      }
+
+      const isSpecialSlug =
+        options.collectionSlug === 'trending' || options.collectionSlug === 'newly-launched';
+      if (options.collectionSlug && !isSpecialSlug && !targetCollectionId) {
+        return [];
+      }
+
+      let query = sb
+        .from('articles')
+        .select('*, article_colours(*), article_images(*)');
+
+      if (!options.includeUnpublished) {
+        query = query.eq('publication_status', 'published');
+      }
+
+      if (options.trendingOnly || options.collectionSlug === 'trending') {
+        query = query.eq('trending', true);
+      } else if (options.newArrivalOnly || options.collectionSlug === 'newly-launched') {
+        query = query.eq('new_arrival', true);
+      } else if (targetCollectionId) {
+        query = query.eq('primary_collection_id', targetCollectionId);
+      }
+
+      if (options.featuredOnly) {
+        query = query.eq('featured', true);
+      }
+
+      const { data: rows, error } = await query;
+      if (error) throw error;
+
+      let articles = (rows || []).map(r => mapSupabaseArticle(r, collectionMap));
+
+      if (options.search) {
+        const term = options.search.trim().toLowerCase();
+        articles = articles.filter(a =>
+          a.article_number.toLowerCase().includes(term) ||
+          (a.model_name || '').toLowerCase().includes(term) ||
+          (a.short_description || '').toLowerCase().includes(term) ||
+          (a.collection_name || '').toLowerCase().includes(term)
+        );
+      }
+
+      if (options.colour) {
+        articles = articles.filter(a =>
+          (a.colours || []).some(c => c.name === options.colour)
+        );
+      }
+
+      articles.sort((a, b) => {
+        if (options.sort === 'newest') {
+          return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+        }
+        if (options.sort === 'article_asc') {
+          return a.article_number.localeCompare(b.article_number);
+        }
+        if (options.sort === 'article_desc') {
+          return b.article_number.localeCompare(a.article_number);
+        }
+        if (options.sort === 'price_asc') {
+          const pa = a.sale_price ?? a.price ?? Number.POSITIVE_INFINITY;
+          const pb = b.sale_price ?? b.price ?? Number.POSITIVE_INFINITY;
+          return pa - pb;
+        }
+        if (options.sort === 'price_desc') {
+          const pa = a.sale_price ?? a.price ?? Number.NEGATIVE_INFINITY;
+          const pb = b.sale_price ?? b.price ?? Number.NEGATIVE_INFINITY;
+          return pb - pa;
+        }
+        const orderDiff = (a.display_order || 0) - (b.display_order || 0);
+        if (orderDiff !== 0) return orderDiff;
+        return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+      });
+
+      if (options.limit) {
+        articles = articles.slice(0, options.limit);
+      }
+
+      return articles;
+    } catch (err) {
+      if (!isNetworkOrConfigError(err)) throw err;
+      console.warn('Supabase unreachable in getArticles, falling back to SQLite:', (err as any)?.message);
+    }
+  }
+
+  const conditions: string[] = [];
+  const params: any[] = [];
 
   if (!options.includeUnpublished) {
     conditions.push(`a.publication_status = 'published'`);
@@ -578,14 +942,47 @@ export function getArticles(options: GetArticlesOptions = {}): Article[] {
   `;
 
   const rows = sqlite.prepare(sql).all(...params) as any[];
-
-  return rows.map(r => formatArticle(r));
+  return rows.map(r => formatSqliteArticle(r));
 }
 
-export function getArticleBySlugOrNumber(slugOrNumber: string, includeUnpublished = false): Article | null {
+export async function getArticleBySlugOrNumber(slugOrNumber: string, includeUnpublished = false): Promise<Article | null> {
   const clean = slugOrNumber.trim();
   const lower = clean.toLowerCase();
-  
+
+  const sb = getSupabaseClient();
+  if (sb) {
+    try {
+      let query = sb
+        .from('articles')
+        .select('*, article_colours(*), article_images(*)')
+        .or(`slug.ilike.${clean},article_number.ilike.${clean}`);
+
+      if (!includeUnpublished) {
+        query = query.eq('publication_status', 'published');
+      }
+
+      const { data: rows, error } = await query.limit(1);
+      if (error) throw error;
+      const row = rows?.[0];
+      if (!row) return null;
+
+      const collectionMap = new Map<string, { name: string; slug: string }>();
+      if (row.primary_collection_id) {
+        const { data: col } = await sb
+          .from('collections')
+          .select('id, name, slug')
+          .eq('id', row.primary_collection_id)
+          .maybeSingle();
+        if (col) collectionMap.set(col.id, { name: col.name, slug: col.slug });
+      }
+
+      return mapSupabaseArticle(row, collectionMap);
+    } catch (err) {
+      if (!isNetworkOrConfigError(err)) throw err;
+      console.warn('Supabase unreachable in getArticleBySlugOrNumber, falling back to SQLite:', (err as any)?.message);
+    }
+  }
+
   let condition = `(LOWER(a.slug) = ? OR LOWER(a.article_number) = ?)`;
   if (!includeUnpublished) {
     condition += ` AND a.publication_status = 'published'`;
@@ -599,87 +996,26 @@ export function getArticleBySlugOrNumber(slugOrNumber: string, includeUnpublishe
   `).get(lower, lower) as any;
 
   if (!row) return null;
-  return formatArticle(row, true);
-}
-
-// Format article record and attach related child items
-function formatArticle(row: any, includeRelations = true): Article {
-  const article: Article = {
-    id: row.id,
-    article_number: row.article_number,
-    model_name: row.model_name,
-    slug: row.slug,
-    primary_collection_id: row.primary_collection_id,
-    collection_name: row.collection_name,
-    collection_slug: row.collection_slug,
-    short_description: row.short_description,
-    full_description: row.full_description,
-    main_image: row.main_image,
-    publication_status: row.publication_status,
-    trending: Boolean(row.trending),
-    new_arrival: Boolean(row.new_arrival),
-    launch_date: row.launch_date,
-    featured: Boolean(row.featured),
-    display_price: Boolean(row.display_price),
-    price: row.price ? Number(row.price) : null,
-    sale_price: row.sale_price ? Number(row.sale_price) : null,
-    availability: row.availability || 'In Stock',
-    materials: row.materials,
-    dimensions: row.dimensions,
-    capacity: row.capacity,
-    weight: row.weight,
-    compartments: row.compartments,
-    features: row.features,
-    display_order: Number(row.display_order || 0),
-    seo_title: row.seo_title,
-    seo_description: row.seo_description,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-  };
-
-  if (includeRelations) {
-    // Fetch colours
-    const colours = sqlite.prepare(`
-      SELECT * FROM article_colours 
-      WHERE article_id = ? 
-      ORDER BY display_order ASC
-    `).all(row.id) as any[];
-
-    article.colours = colours.map(c => ({
-      id: c.id,
-      article_id: c.article_id,
-      name: c.name,
-      hex_code: c.hex_code,
-      secondary_hex: c.secondary_hex || null,
-      display_order: c.display_order,
-      is_available: Boolean(c.is_available),
-      image_url: c.image_url || null,
-    }));
-
-    // Fetch images
-    const images = sqlite.prepare(`
-      SELECT * FROM article_images 
-      WHERE article_id = ? 
-      ORDER BY is_primary DESC, display_order ASC
-    `).all(row.id) as any[];
-
-    article.images = images.map(img => ({
-      id: img.id,
-      article_id: img.article_id,
-      image_url: img.image_url,
-      caption: img.caption,
-      display_order: img.display_order,
-      colour_name: img.colour_name,
-      is_primary: Boolean(img.is_primary),
-    }));
-  }
-
-  return article;
+  return formatSqliteArticle(row, true);
 }
 
 // 3. Article Validation & Mutations
-export function checkArticleNumberExists(articleNumber: string, excludeArticleId?: string): boolean {
+export async function checkArticleNumberExists(articleNumber: string, excludeArticleId?: string): Promise<boolean> {
   const clean = articleNumber.trim();
+  const sb = getSupabaseClient();
+  if (sb) {
+    let query = sb
+      .from('articles')
+      .select('id')
+      .ilike('article_number', clean);
+    if (excludeArticleId) {
+      query = query.neq('id', excludeArticleId);
+    }
+    const { data, error } = await query.limit(1);
+    if (error) throw error;
+    return Boolean(data && data.length > 0);
+  }
+
   let query = `SELECT id FROM articles WHERE LOWER(article_number) = LOWER(?)`;
   const params: any[] = [clean];
   if (excludeArticleId) {
@@ -690,7 +1026,7 @@ export function checkArticleNumberExists(articleNumber: string, excludeArticleId
   return Boolean(match);
 }
 
-export function saveArticle(data: any): { success: boolean; article?: Article; error?: string } {
+export async function saveArticle(data: any): Promise<{ success: boolean; article?: Article; error?: string }> {
   const articleNumber = (data.article_number || '').trim().toUpperCase();
   if (!articleNumber) {
     return { success: false, error: 'Article Number is strictly required.' };
@@ -698,22 +1034,190 @@ export function saveArticle(data: any): { success: boolean; article?: Article; e
 
   const isNew = !data.id;
   const articleId = data.id || `art-${crypto.randomUUID().slice(0, 8)}`;
+  const slug = (data.slug || articleNumber.toLowerCase().replace(/[^a-z0-9_-]/g, '-')).toLowerCase();
 
-  // Enforce Uniqueness
-  if (checkArticleNumberExists(articleNumber, isNew ? undefined : articleId)) {
-    return { 
-      success: false, 
-      error: `Article Number "${articleNumber}" is already in use. Every Article Number in EFBY must be unique.` 
+  const parsedPrice = data.price !== null && data.price !== undefined && data.price !== '' ? parseFloat(data.price) : null;
+  const parsedSalePrice = data.sale_price !== null && data.sale_price !== undefined && data.sale_price !== '' ? parseFloat(data.sale_price) : null;
+
+  const sb = getSupabaseClient();
+  if (sb) {
+    try {
+      const exists = await checkArticleNumberExists(articleNumber, isNew ? undefined : articleId);
+      if (exists) {
+        return {
+          success: false,
+          error: `Article Number "${articleNumber}" is already in use. Every Article Number in EFBY must be unique.`,
+        };
+      }
+
+      const supabaseRecord = {
+        id: articleId,
+        article_number: articleNumber,
+        model_name: data.model_name?.trim() || null,
+        slug,
+        primary_collection_id: data.primary_collection_id?.trim() || null,
+        short_description: data.short_description?.trim() || null,
+        full_description: data.full_description?.trim() || null,
+        main_image: data.main_image || '/uploads/web_1775723735904-tpf6ow.webp',
+        publication_status: data.publication_status || 'published',
+        trending: Boolean(data.trending),
+        new_arrival: Boolean(data.new_arrival),
+        launch_date: data.launch_date?.trim() || new Date().toISOString().split('T')[0],
+        featured: Boolean(data.featured),
+        display_price: Boolean(data.display_price),
+        price: Number.isFinite(parsedPrice) ? parsedPrice : null,
+        sale_price: Number.isFinite(parsedSalePrice) ? parsedSalePrice : null,
+        availability: data.availability || 'In Stock',
+        materials: data.materials?.trim() || null,
+        dimensions: data.dimensions?.trim() || null,
+        capacity: data.capacity?.trim() || null,
+        weight: data.weight?.trim() || null,
+        compartments: data.compartments?.trim() || null,
+        features: data.features?.trim() || null,
+        display_order: parseInt(data.display_order || '0', 10) || 0,
+        seo_title: data.seo_title?.trim() || null,
+        seo_description: data.seo_description?.trim() || null,
+        updated_at: new Date().toISOString(),
+      };
+
+      if (isNew) {
+        const { error: insErr } = await sb.from('articles').insert(supabaseRecord);
+        if (insErr) return { success: false, error: insErr.message };
+      } else {
+        const { error: updErr } = await sb
+          .from('articles')
+          .update(supabaseRecord)
+          .eq('id', articleId);
+        if (updErr) return { success: false, error: updErr.message };
+      }
+
+      // Sync primary collection membership
+      if (supabaseRecord.primary_collection_id) {
+        await sb
+          .from('article_collection_memberships')
+          .delete()
+          .eq('article_id', articleId)
+          .eq('is_primary', true);
+        await sb.from('article_collection_memberships').upsert(
+          {
+            id: `mem-${articleId}`,
+            article_id: articleId,
+            collection_id: supabaseRecord.primary_collection_id,
+            is_primary: true,
+            display_order: 0,
+          },
+          { onConflict: 'article_id,collection_id' }
+        );
+      }
+
+      // Sync colours
+      if (Array.isArray(data.colours)) {
+        const { error: delColErr } = await sb.from('article_colours').delete().eq('article_id', articleId);
+        if (delColErr) return { success: false, error: delColErr.message };
+
+        const colourRows: any[] = [];
+        let idx = 1;
+        for (const col of data.colours) {
+          if (col.name?.trim()) {
+            colourRows.push({
+              id: `col-${articleId}-${idx}`,
+              article_id: articleId,
+              name: col.name.trim(),
+              hex_code: col.hex_code || '#000000',
+              secondary_hex: col.secondary_hex ? col.secondary_hex.trim() : null,
+              display_order: idx,
+              is_available: col.is_available !== false,
+              image_url: col.image_url ? col.image_url.trim() : null,
+            });
+            idx++;
+          }
+        }
+        if (colourRows.length > 0) {
+          const { error: insColErr } = await sb.from('article_colours').insert(colourRows);
+          if (insColErr) return { success: false, error: insColErr.message };
+        }
+      }
+
+      // Sync gallery images
+      if (Array.isArray(data.images) || Array.isArray(data.colours)) {
+        const { error: delImgErr } = await sb.from('article_images').delete().eq('article_id', articleId);
+        if (delImgErr) return { success: false, error: delImgErr.message };
+
+        const imageRows: any[] = [];
+        let idx = 1;
+        const insertedUrls = new Set<string>();
+
+        if (Array.isArray(data.images)) {
+          for (const img of data.images) {
+            if (img.image_url?.trim()) {
+              const url = img.image_url.trim();
+              imageRows.push({
+                id: `img-${articleId}-${idx}`,
+                article_id: articleId,
+                image_url: url,
+                display_order: idx,
+                colour_name: img.colour_name?.trim() || null,
+                is_primary: idx === 1,
+              });
+              insertedUrls.add(url);
+              idx++;
+            }
+          }
+        }
+
+        if (Array.isArray(data.colours)) {
+          for (const col of data.colours) {
+            if (col.image_url?.trim() && col.name?.trim() && !insertedUrls.has(col.image_url.trim())) {
+              const url = col.image_url.trim();
+              imageRows.push({
+                id: `img-${articleId}-${idx}`,
+                article_id: articleId,
+                image_url: url,
+                display_order: idx,
+                colour_name: col.name.trim(),
+                is_primary: idx === 1,
+              });
+              insertedUrls.add(url);
+              idx++;
+            }
+          }
+        }
+
+        if (imageRows.length > 0) {
+          const { error: insImgErr } = await sb.from('article_images').insert(imageRows);
+          if (insImgErr) return { success: false, error: insImgErr.message };
+        }
+      }
+
+      const saved = await getArticleBySlugOrNumber(articleNumber, true);
+      return { success: true, article: saved || undefined };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: `Supabase save failed: ${err?.message || 'Unable to reach Supabase database.'}`,
+      };
+    }
+  }
+
+  if (process.env.VERCEL) {
+    return {
+      success: false,
+      error: 'Database is not connected to Supabase on Vercel. Configure NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, and SUPABASE_SERVICE_ROLE_KEY in Vercel Environment Variables.',
     };
   }
 
-  const slug = (data.slug || articleNumber.toLowerCase().replace(/[^a-z0-9_-]/g, '-')).toLowerCase();
+  if (await checkArticleNumberExists(articleNumber, isNew ? undefined : articleId)) {
+    return {
+      success: false,
+      error: `Article Number "${articleNumber}" is already in use. Every Article Number in EFBY must be unique.`,
+    };
+  }
 
   const record = {
     id: articleId,
     article_number: articleNumber,
     model_name: data.model_name?.trim() || null,
-    slug: slug,
+    slug,
     primary_collection_id: data.primary_collection_id || null,
     short_description: data.short_description?.trim() || null,
     full_description: data.full_description?.trim() || null,
@@ -724,8 +1228,8 @@ export function saveArticle(data: any): { success: boolean; article?: Article; e
     launch_date: data.launch_date || new Date().toISOString().split('T')[0],
     featured: data.featured ? 1 : 0,
     display_price: data.display_price ? 1 : 0,
-    price: data.price ? parseFloat(data.price) : null,
-    sale_price: data.sale_price ? parseFloat(data.sale_price) : null,
+    price: Number.isFinite(parsedPrice) ? parsedPrice : null,
+    sale_price: Number.isFinite(parsedSalePrice) ? parsedSalePrice : null,
     availability: data.availability || 'In Stock',
     materials: data.materials?.trim() || null,
     dimensions: data.dimensions?.trim() || null,
@@ -733,7 +1237,7 @@ export function saveArticle(data: any): { success: boolean; article?: Article; e
     weight: data.weight?.trim() || null,
     compartments: data.compartments?.trim() || null,
     features: data.features?.trim() || null,
-    display_order: parseInt(data.display_order || '0', 10),
+    display_order: parseInt(data.display_order || '0', 10) || 0,
     seo_title: data.seo_title?.trim() || null,
     seo_description: data.seo_description?.trim() || null,
     updated_at: new Date().toISOString(),
@@ -790,7 +1294,6 @@ export function saveArticle(data: any): { success: boolean; article?: Article; e
         `).run(record);
       }
 
-      // Colours
       if (Array.isArray(data.colours)) {
         sqlite.prepare('DELETE FROM article_colours WHERE article_id = ?').run(articleId);
         const insColour = sqlite.prepare(`
@@ -801,10 +1304,10 @@ export function saveArticle(data: any): { success: boolean; article?: Article; e
         for (const col of data.colours) {
           if (col.name) {
             insColour.run(
-              `col-${articleId}-${idx}`, 
-              articleId, 
-              col.name.trim(), 
-              col.hex_code || '#000000', 
+              `col-${articleId}-${idx}`,
+              articleId,
+              col.name.trim(),
+              col.hex_code || '#000000',
               col.secondary_hex ? col.secondary_hex.trim() : null,
               idx,
               col.image_url ? col.image_url.trim() : null
@@ -814,7 +1317,6 @@ export function saveArticle(data: any): { success: boolean; article?: Article; e
         }
       }
 
-      // Images
       if (Array.isArray(data.images) || Array.isArray(data.colours)) {
         sqlite.prepare('DELETE FROM article_images WHERE article_id = ?').run(articleId);
         const insImage = sqlite.prepare(`
@@ -824,7 +1326,6 @@ export function saveArticle(data: any): { success: boolean; article?: Article; e
         let idx = 1;
         const insertedUrls = new Set<string>();
 
-        // 1. Insert explicit gallery images
         if (Array.isArray(data.images)) {
           for (const img of data.images) {
             if (img.image_url) {
@@ -843,7 +1344,6 @@ export function saveArticle(data: any): { success: boolean; article?: Article; e
           }
         }
 
-        // 2. Automatically sync any image added against a colour into article_images
         if (Array.isArray(data.colours)) {
           for (const col of data.colours) {
             if (col.image_url && col.name && !insertedUrls.has(col.image_url.trim())) {
@@ -864,20 +1364,35 @@ export function saveArticle(data: any): { success: boolean; article?: Article; e
       }
     })();
 
-    const saved = getArticleBySlugOrNumber(articleNumber, true);
+    const saved = await getArticleBySlugOrNumber(articleNumber, true);
     return { success: true, article: saved || undefined };
   } catch (err: any) {
     return { success: false, error: err.message };
   }
 }
 
-export function deleteArticle(articleId: string): boolean {
+export async function deleteArticle(articleId: string): Promise<boolean> {
+  const sb = getSupabaseClient();
+  if (sb) {
+    const { data, error } = await sb
+      .from('articles')
+      .delete()
+      .eq('id', articleId)
+      .select('id');
+    if (error) throw error;
+    return Boolean(data && data.length > 0);
+  }
+
+  if (process.env.VERCEL) {
+    throw new Error('Database is not connected to Supabase on Vercel.');
+  }
+
   const result = sqlite.prepare('DELETE FROM articles WHERE id = ?').run(articleId);
   return result.changes > 0;
 }
 
 // 4. Enquiries
-export function createEnquiry(data: {
+export async function createEnquiry(data: {
   article_number: string;
   model_name?: string;
   customer_name: string;
@@ -886,12 +1401,30 @@ export function createEnquiry(data: {
   selected_colour?: string;
   message?: string;
   article_id?: string;
-}): { success: boolean; enquiryId?: string; error?: string } {
+}): Promise<{ success: boolean; enquiryId?: string; error?: string }> {
   if (!data.article_number || !data.customer_name || !data.phone) {
     return { success: false, error: 'Article Number, Customer Name, and Phone number are required.' };
   }
 
   const id = `enq-${crypto.randomUUID().slice(0, 8)}`;
+  const sb = getSupabaseClient();
+  if (sb) {
+    const { error } = await sb.from('enquiries').insert({
+      id,
+      article_id: data.article_id || null,
+      article_number: data.article_number.trim(),
+      model_name: data.model_name?.trim() || null,
+      customer_name: data.customer_name.trim(),
+      phone: data.phone.trim(),
+      email: data.email?.trim() || null,
+      selected_colour: data.selected_colour?.trim() || null,
+      message: data.message?.trim() || null,
+      status: 'new',
+    });
+    if (error) return { success: false, error: error.message };
+    return { success: true, enquiryId: id };
+  }
+
   try {
     sqlite.prepare(`
       INSERT INTO enquiries (id, article_id, article_number, model_name, customer_name, phone, email, selected_colour, message, status)
@@ -913,14 +1446,48 @@ export function createEnquiry(data: {
   }
 }
 
-export function getEnquiries(): Enquiry[] {
+export async function getEnquiries(): Promise<Enquiry[]> {
+  const sb = getSupabaseClient();
+  if (sb) {
+    try {
+      const { data, error } = await sb
+        .from('enquiries')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      return (data || []) as Enquiry[];
+    } catch (err) {
+      if (!isNetworkOrConfigError(err)) throw err;
+      console.warn('Supabase unreachable in getEnquiries, falling back to SQLite:', (err as any)?.message);
+    }
+  }
+
   const rows = sqlite.prepare(`
     SELECT * FROM enquiries ORDER BY created_at DESC
   `).all() as any[];
   return rows as Enquiry[];
 }
 
-export function updateEnquiryStatus(id: string, status: string, notes?: string): boolean {
+export async function updateEnquiryStatus(id: string, status: string, notes?: string): Promise<boolean> {
+  const sb = getSupabaseClient();
+  if (sb) {
+    const updateData: Record<string, any> = { status };
+    if (notes !== undefined) {
+      updateData.admin_notes = notes || null;
+    }
+    const { data, error } = await sb
+      .from('enquiries')
+      .update(updateData)
+      .eq('id', id)
+      .select('id');
+    if (error) throw error;
+    return Boolean(data && data.length > 0);
+  }
+
+  if (process.env.VERCEL) {
+    throw new Error('Database is not connected to Supabase on Vercel.');
+  }
+
   const stmt = sqlite.prepare(`
     UPDATE enquiries SET status = ?, admin_notes = COALESCE(?, admin_notes) WHERE id = ?
   `);
@@ -929,12 +1496,34 @@ export function updateEnquiryStatus(id: string, status: string, notes?: string):
 }
 
 // 5. Site Settings
-export function getSiteSettings(): SiteSettings {
-  const rows = sqlite.prepare('SELECT key, value FROM site_settings').all() as { key: string; value: string }[];
+export async function getSiteSettings(): Promise<SiteSettings> {
   const map: Record<string, string> = {};
-  for (const r of rows) {
-    map[r.key] = r.value;
+
+  const sb = getSupabaseClient();
+  let loadedFromSupabase = false;
+  if (sb) {
+    try {
+      const { data, error } = await sb.from('site_settings').select('key, value');
+      if (error) throw error;
+      for (const r of data || []) {
+        if (r.value !== null && r.value !== undefined) {
+          map[r.key] = r.value;
+        }
+      }
+      loadedFromSupabase = true;
+    } catch (err) {
+      if (!isNetworkOrConfigError(err)) throw err;
+      console.warn('Supabase unreachable in getSiteSettings, falling back to SQLite:', (err as any)?.message);
+    }
   }
+
+  if (!loadedFromSupabase) {
+    const rows = sqlite.prepare('SELECT key, value FROM site_settings').all() as { key: string; value: string }[];
+    for (const r of rows) {
+      map[r.key] = r.value;
+    }
+  }
+
   return {
     whatsapp_number: map.whatsapp_number || '+919847000000',
     contact_phone: map.contact_phone || '+91 9847 000 000',
@@ -947,31 +1536,97 @@ export function getSiteSettings(): SiteSettings {
   };
 }
 
-export function updateSiteSettings(settings: Partial<SiteSettings>): boolean {
+export async function updateSiteSettings(settings: Partial<SiteSettings>): Promise<boolean> {
+  const entries: { key: string; value: string }[] = [];
+  if (settings.whatsapp_number !== undefined) entries.push({ key: 'whatsapp_number', value: settings.whatsapp_number });
+  if (settings.contact_phone !== undefined) entries.push({ key: 'contact_phone', value: settings.contact_phone });
+  if (settings.contact_email !== undefined) entries.push({ key: 'contact_email', value: settings.contact_email });
+  if (settings.address !== undefined) entries.push({ key: 'address', value: settings.address });
+  if (settings.footer_bio !== undefined) entries.push({ key: 'footer_bio', value: settings.footer_bio });
+  if (settings.global_price_display !== undefined) {
+    entries.push({ key: 'global_price_display', value: settings.global_price_display ? '1' : '0' });
+  }
+  if (settings.hero_title !== undefined) entries.push({ key: 'hero_title', value: settings.hero_title });
+  if (settings.hero_subtitle !== undefined) entries.push({ key: 'hero_subtitle', value: settings.hero_subtitle });
+
+  const sb = getSupabaseClient();
+  if (sb) {
+    if (entries.length === 0) return true;
+    const now = new Date().toISOString();
+    const { error } = await sb.from('site_settings').upsert(
+      entries.map(e => ({ ...e, updated_at: now })),
+      { onConflict: 'key' }
+    );
+    if (error) throw error;
+    return true;
+  }
+
+  if (process.env.VERCEL) {
+    throw new Error('Database is not connected to Supabase on Vercel. Configure Supabase environment variables.');
+  }
+
   const stmt = sqlite.prepare(`
     INSERT INTO site_settings (key, value) VALUES (?, ?)
     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')
   `);
-  
+
   sqlite.transaction(() => {
-    if (settings.whatsapp_number !== undefined) stmt.run('whatsapp_number', settings.whatsapp_number);
-    if (settings.contact_phone !== undefined) stmt.run('contact_phone', settings.contact_phone);
-    if (settings.contact_email !== undefined) stmt.run('contact_email', settings.contact_email);
-    if (settings.address !== undefined) stmt.run('address', settings.address);
-    if (settings.footer_bio !== undefined) stmt.run('footer_bio', settings.footer_bio);
-    if (settings.global_price_display !== undefined) stmt.run('global_price_display', settings.global_price_display ? '1' : '0');
+    for (const e of entries) {
+      stmt.run(e.key, e.value);
+    }
   })();
   return true;
 }
 
 // 6. Collections Mutation
-export function saveCollection(data: any): { success: boolean; collection?: Collection; error?: string } {
+export async function saveCollection(data: any): Promise<{ success: boolean; collection?: Collection; error?: string }> {
   if (!data.name || !data.slug) {
     return { success: false, error: 'Collection Name and Slug are required.' };
   }
 
   const isNew = !data.id;
-  const id = data.id || `col-${data.slug}`;
+  const cleanSlug = data.slug.toLowerCase().trim();
+  const id = data.id || `col-${cleanSlug}`;
+
+  const sb = getSupabaseClient();
+  if (sb) {
+    try {
+      const record = {
+        id,
+        slug: cleanSlug,
+        name: data.name.trim(),
+        description: data.description?.trim() || null,
+        cover_image: data.cover_image || null,
+        display_order: parseInt(data.display_order || '0', 10) || 0,
+        is_hidden: Boolean(data.is_hidden),
+        is_featured: Boolean(data.is_featured),
+        updated_at: new Date().toISOString(),
+      };
+
+      if (isNew) {
+        const { error } = await sb.from('collections').insert(record);
+        if (error) return { success: false, error: error.message };
+      } else {
+        const { error } = await sb.from('collections').update(record).eq('id', id);
+        if (error) return { success: false, error: error.message };
+      }
+
+      const c = await getCollectionBySlug(cleanSlug);
+      return { success: true, collection: c || undefined };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: `Supabase save failed: ${err?.message || 'Unable to reach Supabase database.'}`,
+      };
+    }
+  }
+
+  if (process.env.VERCEL) {
+    return {
+      success: false,
+      error: 'Database is not connected to Supabase on Vercel. Configure Supabase environment variables.',
+    };
+  }
 
   try {
     if (isNew) {
@@ -980,11 +1635,11 @@ export function saveCollection(data: any): { success: boolean; collection?: Coll
         VALUES (@id, @slug, @name, @description, @cover_image, @display_order, @is_hidden, @is_featured)
       `).run({
         id,
-        slug: data.slug.toLowerCase().trim(),
+        slug: cleanSlug,
         name: data.name.trim(),
         description: data.description?.trim() || null,
         cover_image: data.cover_image || null,
-        display_order: parseInt(data.display_order || '0', 10),
+        display_order: parseInt(data.display_order || '0', 10) || 0,
         is_hidden: data.is_hidden ? 1 : 0,
         is_featured: data.is_featured ? 1 : 0,
       });
@@ -1002,23 +1657,38 @@ export function saveCollection(data: any): { success: boolean; collection?: Coll
         WHERE id = @id
       `).run({
         id,
-        slug: data.slug.toLowerCase().trim(),
+        slug: cleanSlug,
         name: data.name.trim(),
         description: data.description?.trim() || null,
         cover_image: data.cover_image || null,
-        display_order: parseInt(data.display_order || '0', 10),
+        display_order: parseInt(data.display_order || '0', 10) || 0,
         is_hidden: data.is_hidden ? 1 : 0,
         is_featured: data.is_featured ? 1 : 0,
       });
     }
-    const c = getCollectionBySlug(data.slug);
+    const c = await getCollectionBySlug(cleanSlug);
     return { success: true, collection: c || undefined };
   } catch (err: any) {
     return { success: false, error: err.message };
   }
 }
 
-export function deleteCollection(id: string): boolean {
+export async function deleteCollection(id: string): Promise<boolean> {
+  const sb = getSupabaseClient();
+  if (sb) {
+    const { data, error } = await sb
+      .from('collections')
+      .delete()
+      .eq('id', id)
+      .select('id');
+    if (error) throw error;
+    return Boolean(data && data.length > 0);
+  }
+
+  if (process.env.VERCEL) {
+    throw new Error('Database is not connected to Supabase on Vercel.');
+  }
+
   const res = sqlite.prepare('DELETE FROM collections WHERE id = ?').run(id);
   return res.changes > 0;
 }

@@ -5,6 +5,7 @@ import { Compass, Sparkles, Flame, ArrowRight } from 'lucide-react';
 import { getCollections, getSiteSettings } from '@/lib/catalogue';
 import CollectionCard from '@/components/CollectionCard';
 
+export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export const metadata: Metadata = {
@@ -13,8 +14,8 @@ export const metadata: Metadata = {
 };
 
 export default async function CollectionsPage() {
-  const collections = getCollections().filter(c => !c.is_hidden);
-  const settings = getSiteSettings();
+  const collections = (await getCollections()).filter(c => !c.is_hidden);
+  const settings = await getSiteSettings();
 
   return (
     <div className="py-12 sm:py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">

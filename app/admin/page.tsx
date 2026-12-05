@@ -14,6 +14,7 @@ import { getCollections, getArticles, getEnquiries } from '@/lib/catalogue';
 import { isAuthenticatedAdmin } from '@/lib/auth';
 import { redirect } from 'next/navigation';
 
+export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export default async function AdminDashboardPage() {
@@ -22,9 +23,9 @@ export default async function AdminDashboardPage() {
     redirect('/admin/login');
   }
 
-  const articles = getArticles({ includeUnpublished: true });
-  const collections = getCollections(true);
-  const enquiries = getEnquiries();
+  const articles = await getArticles({ includeUnpublished: true });
+  const collections = await getCollections(true);
+  const enquiries = await getEnquiries();
 
   const publishedCount = articles.filter(a => a.publication_status === 'published').length;
   const trendingCount = articles.filter(a => a.trending).length;

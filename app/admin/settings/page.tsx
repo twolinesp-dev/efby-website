@@ -4,6 +4,7 @@ import { isAuthenticatedAdmin } from '@/lib/auth';
 import { redirect } from 'next/navigation';
 import SettingsManager from '@/components/admin/SettingsManager';
 
+export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export default async function AdminSettingsPage() {
@@ -12,6 +13,6 @@ export default async function AdminSettingsPage() {
     redirect('/admin/login');
   }
 
-  const settings = getSiteSettings();
+  const settings = await getSiteSettings();
   return <SettingsManager initialSettings={settings} />;
 }
