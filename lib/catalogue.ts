@@ -2,6 +2,7 @@ import sqlite from './db';
 import { supabase, supabaseAdmin, isSupabaseConfigured } from './supabase';
 import {
   Collection,
+  CollectionBannerMeta,
   Article,
   ArticleColour,
   ArticleImage,
@@ -15,6 +16,8 @@ import {
   DEFAULT_HOMEPAGE_SHOWCASE,
   DEFAULT_BRAND_STORY,
   DEFAULT_FLOATING_BACKGROUND,
+  DEFAULT_COLLECTION_BANNER_META,
+  DEFAULT_SPECIAL_COLLECTIONS,
 } from './showcase-defaults';
 import { formatArticleNumber } from './article-utils';
 import crypto from 'crypto';
@@ -590,8 +593,82 @@ function formatSqliteArticle(row: any, includeRelations = true): Article {
 
 // --- CATALOGUE API FUNCTIONS ---
 
+const COLLECTION_BANNER_META_KEY = 'collection_banner_meta';
+
+async function getCollectionBannerMetaMap(): Promise<Record<string, CollectionBannerMeta>> {
+  const parsed = await getJsonSiteSetting<Record<string, Partial<CollectionBannerMeta>>>(COLLECTION_BANNER_META_KEY);
+  const result: Record<string, CollectionBannerMeta> = {};
+  if (parsed) {
+    for (const [k, v] of Object.entries(parsed)) {
+      if (v) {
+        result[k] = { ...DEFAULT_COLLECTION_BANNER_META, ...v };
+      }
+    }
+  }
+  return result;
+}
+
+async function saveCollectionBannerMetaForSlug(slug: string, meta: Partial<CollectionBannerMeta>): Promise<void> {
+  const map = await getCollectionBannerMetaMap();
+  map[slug] = { ...DEFAULT_COLLECTION_BANNER_META, ...(map[slug] || {}), ...meta };
+  await setJsonSiteSetting(
+    COLLECTION_BANNER_META_KEY,
+    map,
+    'Customizable banner eyebrow and footer texts per collection slug'
+  );
+}
+
+async function buildSpecialCollection(slug: 'trending' | 'newly-launched', count: number, bannerMap: Record<string, CollectionBannerMeta>): Promise<Collection> {
+  const defaults = DEFAULT_SPECIAL_COLLECTIONS[slug];
+  const saved = await getJsonSiteSetting<Partial<Collection>>(`special_collection_${slug}`);
+  return {
+    ...defaults,
+    ...(saved || {}),
+    id: defaults.id,
+    slug: defaults.slug,
+    is_hidden: false,
+    article_count: count,
+    banner_meta: bannerMap[slug] || DEFAULT_COLLECTION_BANNER_META,
+  };
+}
+
+export async function getSpecialCollections(): Promise<Collection[]> {
+  const bannerMap = await getCollectionBannerMetaMap();
+  const sb = getSupabaseClient();
+  let trendingCount = 0;
+  let newCount = 0;
+
+  let loadedFromSupabase = false;
+  if (sb) {
+    try {
+      const [{ count: tCount, error: e1 }, { count: nCount, error: e2 }] = await Promise.all([
+        sb.from('articles').select('*', { count: 'exact', head: true }).eq('trending', true).eq('publication_status', 'published'),
+        sb.from('articles').select('*', { count: 'exact', head: true }).eq('new_arrival', true).eq('publication_status', 'published'),
+      ]);
+      if (e1) throw e1;
+      if (e2) throw e2;
+      trendingCount = tCount || 0;
+      newCount = nCount || 0;
+      loadedFromSupabase = true;
+    } catch (err) {
+      if (!isNetworkOrConfigError(err)) throw err;
+    }
+  }
+
+  if (!loadedFromSupabase) {
+    trendingCount = (sqlite.prepare(`SELECT COUNT(*) as count FROM articles WHERE trending = 1 AND publication_status = 'published'`).get() as { count: number }).count;
+    newCount = (sqlite.prepare(`SELECT COUNT(*) as count FROM articles WHERE new_arrival = 1 AND publication_status = 'published'`).get() as { count: number }).count;
+  }
+
+  return Promise.all([
+    buildSpecialCollection('trending', trendingCount, bannerMap),
+    buildSpecialCollection('newly-launched', newCount, bannerMap),
+  ]);
+}
+
 // 1. Collections
 export async function getCollections(includeHidden = false): Promise<Collection[]> {
+  const bannerMap = await getCollectionBannerMetaMap();
   const sb = getSupabaseClient();
   if (sb) {
     try {
@@ -627,6 +704,7 @@ export async function getCollections(includeHidden = false): Promise<Collection[
         is_hidden: Boolean(r.is_hidden),
         is_featured: Boolean(r.is_featured),
         article_count: countMap.get(r.id) || 0,
+        banner_meta: bannerMap[r.slug] || DEFAULT_COLLECTION_BANNER_META,
       }));
     } catch (err) {
       if (!isNetworkOrConfigError(err)) throw err;
@@ -652,10 +730,12 @@ export async function getCollections(includeHidden = false): Promise<Collection[
     is_hidden: Boolean(r.is_hidden),
     is_featured: Boolean(r.is_featured),
     article_count: Number(r.article_count || 0),
+    banner_meta: bannerMap[r.slug] || DEFAULT_COLLECTION_BANNER_META,
   }));
 }
 
 export async function getCollectionBySlug(slug: string): Promise<Collection | null> {
+  const bannerMap = await getCollectionBannerMetaMap();
   const sb = getSupabaseClient();
   if (sb) {
     try {
@@ -666,17 +746,7 @@ export async function getCollectionBySlug(slug: string): Promise<Collection | nu
           .eq('trending', true)
           .eq('publication_status', 'published');
         if (error) throw error;
-        return {
-          id: 'dynamic-trending',
-          slug: 'trending',
-          name: 'Trending',
-          description: 'The most popular, sought-after EFBY bag models celebrated for exceptional performance and design.',
-          cover_image: '/uploads/web_1775723735904-tpf6ow.webp',
-          display_order: 0,
-          is_hidden: false,
-          is_featured: true,
-          article_count: count || 0,
-        };
+        return buildSpecialCollection('trending', count || 0, bannerMap);
       }
 
       if (slug === 'newly-launched') {
@@ -686,17 +756,7 @@ export async function getCollectionBySlug(slug: string): Promise<Collection | nu
           .eq('new_arrival', true)
           .eq('publication_status', 'published');
         if (error) throw error;
-        return {
-          id: 'dynamic-newly-launched',
-          slug: 'newly-launched',
-          name: 'Newly Launched',
-          description: 'Fresh from our design atelier. Discover the newest EFBY releases, experimental fabrications, and seasonal editions.',
-          cover_image: '/uploads/web_1775897350654-4l27fk.webp',
-          display_order: 0,
-          is_hidden: false,
-          is_featured: true,
-          article_count: count || 0,
-        };
+        return buildSpecialCollection('newly-launched', count || 0, bannerMap);
       }
 
       const { data: row, error } = await sb
@@ -718,6 +778,7 @@ export async function getCollectionBySlug(slug: string): Promise<Collection | nu
         is_hidden: Boolean(row.is_hidden),
         is_featured: Boolean(row.is_featured),
         article_count: count || 0,
+        banner_meta: bannerMap[row.slug] || DEFAULT_COLLECTION_BANNER_META,
       };
     } catch (err) {
       if (!isNetworkOrConfigError(err)) throw err;
@@ -730,17 +791,7 @@ export async function getCollectionBySlug(slug: string): Promise<Collection | nu
       SELECT COUNT(*) as count FROM articles 
       WHERE trending = 1 AND publication_status = 'published'
     `).get() as { count: number };
-    return {
-      id: 'dynamic-trending',
-      slug: 'trending',
-      name: 'Trending',
-      description: 'The most popular, sought-after EFBY bag models celebrated for exceptional performance and design.',
-      cover_image: '/uploads/web_1775723735904-tpf6ow.webp',
-      display_order: 0,
-      is_hidden: false,
-      is_featured: true,
-      article_count: count.count,
-    };
+    return buildSpecialCollection('trending', count.count, bannerMap);
   }
 
   if (slug === 'newly-launched') {
@@ -748,17 +799,7 @@ export async function getCollectionBySlug(slug: string): Promise<Collection | nu
       SELECT COUNT(*) as count FROM articles 
       WHERE new_arrival = 1 AND publication_status = 'published'
     `).get() as { count: number };
-    return {
-      id: 'dynamic-newly-launched',
-      slug: 'newly-launched',
-      name: 'Newly Launched',
-      description: 'Fresh from our design atelier. Discover the newest EFBY releases, experimental fabrications, and seasonal editions.',
-      cover_image: '/uploads/web_1775897350654-4l27fk.webp',
-      display_order: 0,
-      is_hidden: false,
-      is_featured: true,
-      article_count: count.count,
-    };
+    return buildSpecialCollection('newly-launched', count.count, bannerMap);
   }
 
   const row = sqlite.prepare(`
@@ -776,6 +817,7 @@ export async function getCollectionBySlug(slug: string): Promise<Collection | nu
     is_hidden: Boolean(row.is_hidden),
     is_featured: Boolean(row.is_featured),
     article_count: Number(row.article_count || 0),
+    banner_meta: bannerMap[row.slug] || DEFAULT_COLLECTION_BANNER_META,
   };
 }
 
@@ -1621,9 +1663,34 @@ export async function saveCollection(data: any): Promise<{ success: boolean; col
     return { success: false, error: 'Collection Name and Slug are required.' };
   }
 
+  const isSpecial = data.id === 'dynamic-trending' || data.id === 'dynamic-newly-launched';
   const isNew = !data.id;
-  const cleanSlug = data.slug.toLowerCase().trim();
+  const cleanSlug = isSpecial
+    ? (data.id === 'dynamic-trending' ? 'trending' : 'newly-launched')
+    : data.slug.toLowerCase().trim();
   const id = data.id || `col-${cleanSlug}`;
+
+  if (isSpecial) {
+    try {
+      await setJsonSiteSetting(
+        `special_collection_${cleanSlug}`,
+        {
+          name: data.name.trim(),
+          description: data.description?.trim() || null,
+          cover_image: data.cover_image || null,
+          is_featured: Boolean(data.is_featured),
+        },
+        `Editable details for dynamic collection ${cleanSlug}`
+      );
+      if (data.banner_meta) {
+        await saveCollectionBannerMetaForSlug(cleanSlug, data.banner_meta);
+      }
+      const c = await getCollectionBySlug(cleanSlug);
+      return { success: true, collection: c || undefined };
+    } catch (err: any) {
+      return { success: false, error: err.message };
+    }
+  }
 
   const sb = getSupabaseClient();
   if (sb) {
@@ -1646,6 +1713,10 @@ export async function saveCollection(data: any): Promise<{ success: boolean; col
       } else {
         const { error } = await sb.from('collections').update(record).eq('id', id);
         if (error) return { success: false, error: error.message };
+      }
+
+      if (data.banner_meta) {
+        await saveCollectionBannerMetaForSlug(cleanSlug, data.banner_meta);
       }
 
       const c = await getCollectionBySlug(cleanSlug);
@@ -1702,6 +1773,9 @@ export async function saveCollection(data: any): Promise<{ success: boolean; col
         is_hidden: data.is_hidden ? 1 : 0,
         is_featured: data.is_featured ? 1 : 0,
       });
+    }
+    if (data.banner_meta) {
+      await saveCollectionBannerMetaForSlug(cleanSlug, data.banner_meta);
     }
     const c = await getCollectionBySlug(cleanSlug);
     return { success: true, collection: c || undefined };

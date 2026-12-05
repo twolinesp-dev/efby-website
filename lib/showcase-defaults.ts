@@ -1,4 +1,35 @@
-import { HomepageShowcase, BrandStoryConfig, FloatingBackgroundConfig } from './types';
+import { HomepageShowcase, BrandStoryConfig, FloatingBackgroundConfig, CollectionBannerMeta } from './types';
+
+export const DEFAULT_COLLECTION_BANNER_META: CollectionBannerMeta = {
+  eyebrow: 'Collection Line',
+  footer_left: 'Browse individual bag models below.',
+  footer_right: 'Every model has a unique Article Number.',
+};
+
+export const DEFAULT_SPECIAL_COLLECTIONS = {
+  trending: {
+    id: 'dynamic-trending',
+    slug: 'trending',
+    name: 'Trending',
+    description:
+      'The most popular, sought-after EFBY bag models celebrated for exceptional performance and design.',
+    cover_image: '/uploads/web_1775723735904-tpf6ow.webp',
+    display_order: 0,
+    is_hidden: false,
+    is_featured: true,
+  },
+  'newly-launched': {
+    id: 'dynamic-newly-launched',
+    slug: 'newly-launched',
+    name: 'Newly Launched',
+    description:
+      'Fresh from our design atelier. Discover the newest EFBY releases, experimental fabrications, and seasonal editions.',
+    cover_image: '/uploads/web_1775897350654-4l27fk.webp',
+    display_order: 0,
+    is_hidden: false,
+    is_featured: true,
+  },
+};
 
 export const DEFAULT_HOMEPAGE_SHOWCASE: HomepageShowcase = {
   flagship: {

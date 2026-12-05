@@ -2,7 +2,7 @@ import React from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Compass, Sparkles, Flame, ArrowRight } from 'lucide-react';
-import { getCollections, getSiteSettings } from '@/lib/catalogue';
+import { getCollections, getSiteSettings, getSpecialCollections } from '@/lib/catalogue';
 import CollectionCard from '@/components/CollectionCard';
 
 export const dynamic = 'force-dynamic';
@@ -14,8 +14,14 @@ export const metadata: Metadata = {
 };
 
 export default async function CollectionsPage() {
-  const collections = (await getCollections()).filter(c => !c.is_hidden);
-  const settings = await getSiteSettings();
+  const [rawCollections, settings, specialCollections] = await Promise.all([
+    getCollections(),
+    getSiteSettings(),
+    getSpecialCollections(),
+  ]);
+  const collections = rawCollections.filter(c => !c.is_hidden);
+  const trendingCol = specialCollections.find(c => c.slug === 'trending');
+  const newlyLaunchedCol = specialCollections.find(c => c.slug === 'newly-launched');
 
   return (
     <div className="py-12 sm:py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
@@ -48,14 +54,14 @@ export default async function CollectionsPage() {
             className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#1C1512] text-[#FAF7F2] hover:bg-[#D9383A] text-xs font-bold uppercase tracking-wider transition-colors shadow-sm"
           >
             <Flame size={14} className="text-[#D9383A]" />
-            <span>Browse Trending Bag Models</span>
+            <span>Browse {trendingCol?.name || 'Trending'} Bag Models</span>
           </Link>
           <Link
             href="/collections/newly-launched"
             className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[#1C1512] text-[#1C1512] hover:bg-[#1C1512] hover:text-[#FAF7F2] text-xs font-bold uppercase tracking-wider transition-colors"
           >
             <Sparkles size={14} className="text-[#C5A880]" />
-            <span>Newly Launched Line</span>
+            <span>{newlyLaunchedCol?.name || 'Newly Launched'} Line</span>
           </Link>
         </div>
       </div>

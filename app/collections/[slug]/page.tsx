@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowLeft, Compass, Sparkles } from 'lucide-react';
 import { getCollectionBySlug, getArticles, getSiteSettings } from '@/lib/catalogue';
+import { DEFAULT_COLLECTION_BANNER_META } from '@/lib/showcase-defaults';
 import CollectionArticleGrid from '@/components/CollectionArticleGrid';
 
 interface Props {
@@ -39,6 +40,7 @@ export default async function CollectionDetailPage({ params }: Props) {
   // Get articles for this collection
   const articles = await getArticles({ collectionSlug: collection.slug });
   const settings = await getSiteSettings();
+  const bannerMeta = collection.banner_meta || DEFAULT_COLLECTION_BANNER_META;
 
   return (
     <div className="py-8 sm:py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
@@ -69,7 +71,7 @@ export default async function CollectionDetailPage({ params }: Props) {
         <div className="relative z-10 max-w-2xl space-y-4">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-[#C5A880] text-[11px] font-bold uppercase tracking-[0.2em] backdrop-blur-sm">
             <Compass size={13} />
-            <span>Collection Line</span>
+            <span>{bannerMeta.eyebrow || 'Collection Line'}</span>
             <span>•</span>
             <span>{articles.length} {articles.length === 1 ? 'Article' : 'Articles'}</span>
           </div>
@@ -84,11 +86,13 @@ export default async function CollectionDetailPage({ params }: Props) {
             </p>
           )}
 
-          <div className="pt-2 text-xs text-[#E8DFD5] flex items-center gap-4">
-            <span>Browse individual bag models below.</span>
-            <span>•</span>
-            <span>Every model has a unique <strong>Article Number</strong>.</span>
-          </div>
+          {(bannerMeta.footer_left || bannerMeta.footer_right) && (
+            <div className="pt-2 text-xs text-[#E8DFD5] flex flex-wrap items-center gap-x-4 gap-y-1">
+              {bannerMeta.footer_left && <span>{bannerMeta.footer_left}</span>}
+              {bannerMeta.footer_left && bannerMeta.footer_right && <span>•</span>}
+              {bannerMeta.footer_right && <span>{bannerMeta.footer_right}</span>}
+            </div>
+          )}
         </div>
       </div>
 
