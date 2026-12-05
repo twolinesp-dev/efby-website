@@ -13,7 +13,7 @@ import {
   Layers,
   ChevronRight
 } from 'lucide-react';
-import { getCollections, getArticles, getSiteSettings, getHomepageShowcase } from '@/lib/catalogue';
+import { getCollections, getArticles, getSiteSettings, getHomepageShowcase, getBrandStoryConfig } from '@/lib/catalogue';
 import CollectionCard from '@/components/CollectionCard';
 import ArticleCard from '@/components/ArticleCard';
 
@@ -29,6 +29,7 @@ export default async function HomePage() {
   const newlyLaunchedArticles = await getArticles({ newArrivalOnly: true, limit: 4 });
   const settings = await getSiteSettings();
   const showcase = await getHomepageShowcase();
+  const brandStory = await getBrandStoryConfig();
 
   return (
     <div className="space-y-20 sm:space-y-28 pb-24">
@@ -383,34 +384,36 @@ export default async function HomePage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
             <div className="lg:col-span-6 space-y-6">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-[#C5A880] text-[11px] font-bold uppercase tracking-[0.2em]">
-                <Factory size={14} />
-                <span>Direct Manufacturer Standards</span>
-              </div>
+              {brandStory.badge && (
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-[#C5A880] text-[11px] font-bold uppercase tracking-[0.2em]">
+                  <Factory size={14} />
+                  <span>{brandStory.badge}</span>
+                </div>
+              )}
 
               <h2 className="text-3xl sm:text-4xl lg:text-5xl font-serif font-bold text-[#FAF7F2] tracking-tight leading-tight">
-                Relentless Precision. Uncompromising Material Purity.
+                {brandStory.heading}
               </h2>
 
               <p className="text-sm sm:text-base text-[#CBBFB3] leading-relaxed">
-                At EFBY, bag making is not an assembly line; it is an architectural craft. Every seam is engineered to endure tensile loads far beyond industry standards, whether in our luxury handbags or high-resilience school backpacks.
+                {brandStory.description}
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-4">
                 <div className="border-l-2 border-[#D9383A] pl-4 space-y-1.5">
                   <h4 className="text-sm font-bold uppercase tracking-wider text-white">
-                    Unique Article Numbers
+                    {brandStory.highlight_1_title}
                   </h4>
                   <p className="text-xs text-[#CBBFB3] leading-relaxed">
-                    Every bag style possesses a registered Article Number for traceable factory inspection and warranty service.
+                    {brandStory.highlight_1_description}
                   </p>
                 </div>
                 <div className="border-l-2 border-[#C5A880] pl-4 space-y-1.5">
                   <h4 className="text-sm font-bold uppercase tracking-wider text-white">
-                    12-Month Guarantee
+                    {brandStory.highlight_2_title}
                   </h4>
                   <p className="text-xs text-[#CBBFB3] leading-relaxed">
-                    Full factory backing covering zippers, structural stitching, strap joins, and material resilience.
+                    {brandStory.highlight_2_description}
                   </p>
                 </div>
               </div>
@@ -419,16 +422,16 @@ export default async function HomePage() {
             <div className="lg:col-span-6 grid grid-cols-2 gap-4">
               <div className="relative aspect-[3/4] rounded-2xl overflow-hidden border border-[#2A211D]">
                 <Image
-                  src="/uploads/web_1775897344523-ahgam2.webp"
-                  alt="EFBY Craftsmanship"
+                  src={brandStory.image_left || '/uploads/web_1775897344523-ahgam2.webp'}
+                  alt={brandStory.image_left_alt || 'EFBY Craftsmanship'}
                   fill
                   className="object-cover"
                 />
               </div>
               <div className="relative aspect-[3/4] rounded-2xl overflow-hidden border border-[#2A211D] translate-y-6">
                 <Image
-                  src="/uploads/efby_aethel_handbag.webp"
-                  alt="Executive Leather Work"
+                  src={brandStory.image_right || '/uploads/efby_aethel_handbag.webp'}
+                  alt={brandStory.image_right_alt || 'Executive Leather Work'}
                   fill
                   className="object-cover"
                 />

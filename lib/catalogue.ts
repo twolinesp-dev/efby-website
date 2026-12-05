@@ -1,7 +1,21 @@
 import sqlite from './db';
 import { supabase, supabaseAdmin, isSupabaseConfigured } from './supabase';
-import { Collection, Article, ArticleColour, ArticleImage, Enquiry, SiteSettings, HomepageShowcase } from './types';
-import { DEFAULT_HOMEPAGE_SHOWCASE } from './showcase-defaults';
+import {
+  Collection,
+  Article,
+  ArticleColour,
+  ArticleImage,
+  Enquiry,
+  SiteSettings,
+  HomepageShowcase,
+  BrandStoryConfig,
+  FloatingBackgroundConfig,
+} from './types';
+import {
+  DEFAULT_HOMEPAGE_SHOWCASE,
+  DEFAULT_BRAND_STORY,
+  DEFAULT_FLOATING_BACKGROUND,
+} from './showcase-defaults';
 import { formatArticleNumber } from './article-utils';
 import crypto from 'crypto';
 
@@ -1716,10 +1730,8 @@ export async function deleteCollection(id: string): Promise<boolean> {
   return res.changes > 0;
 }
 
-// 7. Homepage Signature Atelier Showcase
-const HOMEPAGE_SHOWCASE_KEY = 'homepage_showcase';
-
-export async function getHomepageShowcase(): Promise<HomepageShowcase> {
+// 7. JSON Site-Setting Helpers (Homepage Showcase, Brand Story, Floating Background)
+async function getJsonSiteSetting<T>(key: string): Promise<Partial<T> | null> {
   let rawJson: string | null = null;
 
   const sb = getSupabaseClient();
@@ -1729,50 +1741,42 @@ export async function getHomepageShowcase(): Promise<HomepageShowcase> {
       const { data, error } = await sb
         .from('site_settings')
         .select('value')
-        .eq('key', HOMEPAGE_SHOWCASE_KEY)
+        .eq('key', key)
         .maybeSingle();
       if (error) throw error;
       rawJson = data?.value || null;
       loadedFromSupabase = true;
     } catch (err) {
       if (!isNetworkOrConfigError(err)) throw err;
-      console.warn('Supabase unreachable in getHomepageShowcase, falling back to SQLite:', (err as any)?.message);
+      console.warn(`Supabase unreachable in getJsonSiteSetting(${key}), falling back to SQLite:`, (err as any)?.message);
     }
   }
 
   if (!loadedFromSupabase) {
     const row = sqlite
       .prepare('SELECT value FROM site_settings WHERE key = ?')
-      .get(HOMEPAGE_SHOWCASE_KEY) as { value: string } | undefined;
+      .get(key) as { value: string } | undefined;
     rawJson = row?.value || null;
   }
 
-  if (!rawJson) {
-    return DEFAULT_HOMEPAGE_SHOWCASE;
-  }
-
+  if (!rawJson) return null;
   try {
-    const parsed = JSON.parse(rawJson);
-    return {
-      flagship: { ...DEFAULT_HOMEPAGE_SHOWCASE.flagship, ...(parsed.flagship || {}) },
-      secondary_top: { ...DEFAULT_HOMEPAGE_SHOWCASE.secondary_top, ...(parsed.secondary_top || {}) },
-      secondary_bottom: { ...DEFAULT_HOMEPAGE_SHOWCASE.secondary_bottom, ...(parsed.secondary_bottom || {}) },
-    };
+    return JSON.parse(rawJson) as Partial<T>;
   } catch {
-    return DEFAULT_HOMEPAGE_SHOWCASE;
+    return null;
   }
 }
 
-export async function updateHomepageShowcase(showcase: HomepageShowcase): Promise<boolean> {
-  const serialized = JSON.stringify(showcase);
+async function setJsonSiteSetting<T>(key: string, value: T, description: string): Promise<boolean> {
+  const serialized = JSON.stringify(value);
 
   const sb = getSupabaseClient();
   if (sb) {
     const { error } = await sb.from('site_settings').upsert(
       {
-        key: HOMEPAGE_SHOWCASE_KEY,
+        key,
         value: serialized,
-        description: 'Homepage Signature Atelier Showcase 3-card configuration',
+        description,
         updated_at: new Date().toISOString(),
       },
       { onConflict: 'key' }
@@ -1790,10 +1794,65 @@ export async function updateHomepageShowcase(showcase: HomepageShowcase): Promis
       INSERT INTO site_settings (key, value, description) VALUES (?, ?, ?)
       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')
     `)
-    .run(
-      HOMEPAGE_SHOWCASE_KEY,
-      serialized,
-      'Homepage Signature Atelier Showcase 3-card configuration'
-    );
+    .run(key, serialized, description);
   return true;
+}
+
+const HOMEPAGE_SHOWCASE_KEY = 'homepage_showcase';
+const BRAND_STORY_KEY = 'brand_story';
+const FLOATING_BACKGROUND_KEY = 'floating_background';
+
+export async function getHomepageShowcase(): Promise<HomepageShowcase> {
+  const parsed = await getJsonSiteSetting<HomepageShowcase>(HOMEPAGE_SHOWCASE_KEY);
+  if (!parsed) return DEFAULT_HOMEPAGE_SHOWCASE;
+  return {
+    flagship: { ...DEFAULT_HOMEPAGE_SHOWCASE.flagship, ...(parsed.flagship || {}) },
+    secondary_top: { ...DEFAULT_HOMEPAGE_SHOWCASE.secondary_top, ...(parsed.secondary_top || {}) },
+    secondary_bottom: { ...DEFAULT_HOMEPAGE_SHOWCASE.secondary_bottom, ...(parsed.secondary_bottom || {}) },
+  };
+}
+
+export async function updateHomepageShowcase(showcase: HomepageShowcase): Promise<boolean> {
+  return setJsonSiteSetting(
+    HOMEPAGE_SHOWCASE_KEY,
+    showcase,
+    'Homepage Signature Atelier Showcase 3-card configuration'
+  );
+}
+
+export async function getBrandStoryConfig(): Promise<BrandStoryConfig> {
+  const parsed = await getJsonSiteSetting<BrandStoryConfig>(BRAND_STORY_KEY);
+  if (!parsed) return DEFAULT_BRAND_STORY;
+  return { ...DEFAULT_BRAND_STORY, ...parsed };
+}
+
+export async function updateBrandStoryConfig(config: BrandStoryConfig): Promise<boolean> {
+  return setJsonSiteSetting(
+    BRAND_STORY_KEY,
+    config,
+    'Homepage Direct Manufacturer Standards section configuration'
+  );
+}
+
+export async function getFloatingBackgroundConfig(): Promise<FloatingBackgroundConfig> {
+  const parsed = await getJsonSiteSetting<FloatingBackgroundConfig>(FLOATING_BACKGROUND_KEY);
+  if (!parsed) return DEFAULT_FLOATING_BACKGROUND;
+  return {
+    enabled: parsed.enabled !== undefined ? Boolean(parsed.enabled) : DEFAULT_FLOATING_BACKGROUND.enabled,
+    opacity: typeof parsed.opacity === 'number' ? parsed.opacity : DEFAULT_FLOATING_BACKGROUND.opacity,
+    top_stream: Array.isArray(parsed.top_stream) ? parsed.top_stream : DEFAULT_FLOATING_BACKGROUND.top_stream,
+    bottom_stream: Array.isArray(parsed.bottom_stream) ? parsed.bottom_stream : DEFAULT_FLOATING_BACKGROUND.bottom_stream,
+    floating_nodes: {
+      ...DEFAULT_FLOATING_BACKGROUND.floating_nodes,
+      ...(parsed.floating_nodes || {}),
+    },
+  };
+}
+
+export async function updateFloatingBackgroundConfig(config: FloatingBackgroundConfig): Promise<boolean> {
+  return setJsonSiteSetting(
+    FLOATING_BACKGROUND_KEY,
+    config,
+    'Live floating background bags animation and imagery configuration'
+  );
 }

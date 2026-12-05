@@ -115,3 +115,35 @@ export interface HomepageShowcase {
   secondary_top: ShowcaseCard;
   secondary_bottom: ShowcaseCard;
 }
+
+export interface BrandStoryConfig {
+  badge: string;
+  heading: string;
+  description: string;
+  highlight_1_title: string;
+  highlight_1_description: string;
+  highlight_2_title: string;
+  highlight_2_description: string;
+  image_left: string;
+  image_left_alt: string;
+  image_right: string;
+  image_right_alt: string;
+}
+
+export interface FloatingBagItem {
+  src: string;
+  title: string;
+}
+
+export interface FloatingBackgroundConfig {
+  enabled: boolean;
+  opacity: number; // percentage 0-50
+  top_stream: FloatingBagItem[];
+  bottom_stream: FloatingBagItem[];
+  floating_nodes: {
+    top_right: string;
+    center_left: string;
+    bottom_right: string;
+    bottom_left: string;
+  };
+}

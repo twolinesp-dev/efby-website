@@ -104,7 +104,7 @@ export default async function AdminLayout({
             className="flex items-center gap-2 py-2 px-3 rounded-lg text-[#1C1512] hover:bg-[#EFE9E1] transition-colors whitespace-nowrap"
           >
             <Sparkles size={15} className="text-[#D9383A]" />
-            <span>Homepage Showcase</span>
+            <span>Homepage &amp; Visuals</span>
           </Link>
           <Link
             href="/admin/enquiries"

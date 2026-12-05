@@ -4,7 +4,7 @@ import './globals.css';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import LiveBackgroundBags from '@/components/LiveBackgroundBags';
-import { getSiteSettings } from '@/lib/catalogue';
+import { getSiteSettings, getFloatingBackgroundConfig } from '@/lib/catalogue';
 
 const sans = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -47,13 +47,16 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const settings = await getSiteSettings();
+  const [settings, floatingBg] = await Promise.all([
+    getSiteSettings(),
+    getFloatingBackgroundConfig(),
+  ]);
 
   return (
     <html lang="en" className={`${sans.variable} ${serif.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col bg-[#FAF7F2] text-[#1C1512] selection:bg-[#D9383A] selection:text-white relative">
-        {/* Premium Live Moving Bag Collections Background (25% Opacity) */}
-        <LiveBackgroundBags />
+        {/* Premium Live Moving Bag Collections Background */}
+        <LiveBackgroundBags initialConfig={floatingBg} />
         <Navbar />
         <main className="flex-1 relative">{children}</main>
         <Footer initialSettings={settings} />
