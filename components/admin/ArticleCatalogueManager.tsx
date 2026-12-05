@@ -27,7 +27,7 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { Article, Collection, ArticleColour, ArticleImage } from '@/lib/types';
-import { formatArticleNumber, isAutoArticleNumber, isVideoUrl } from '@/lib/article-utils';
+import { formatArticleNumber, isAutoArticleNumber, isVideoUrl, buildVariantColourName, isValidFullHex } from '@/lib/article-utils';
 
 const COLOUR_PRESETS: { name: string; hex_code: string; secondary_hex?: string | null }[] = [
   { name: 'Obsidian Black', hex_code: '#18181B' },
@@ -329,6 +329,46 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
       setUploadingColourIdx(null);
       e.target.value = '';
     }
+  };
+
+  // Helper to update variant colour hexes and automatically refresh the colour name + image tags
+  const updateColourHex = (
+    idx: number,
+    updates: { hex_code?: string; secondary_hex?: string | null }
+  ) => {
+    setEditingArticle((prev) => {
+      if (!prev) return prev;
+      const newCols = [...(prev.colours || [])];
+      const current = newCols[idx];
+      if (!current) return prev;
+
+      const oldName = current.name;
+      const nextPrimary = updates.hex_code !== undefined ? updates.hex_code : current.hex_code;
+      const nextSecondary =
+        updates.secondary_hex !== undefined ? updates.secondary_hex : current.secondary_hex;
+
+      let nextName = current.name;
+      if (isValidFullHex(nextPrimary)) {
+        const autoName = buildVariantColourName(nextPrimary, nextSecondary);
+        if (autoName) nextName = autoName;
+      }
+
+      newCols[idx] = {
+        ...current,
+        hex_code: nextPrimary,
+        secondary_hex: nextSecondary,
+        name: nextName,
+      };
+
+      const updatedImgs =
+        oldName && nextName && oldName !== nextName
+          ? (prev.images || []).map((img) =>
+              img.colour_name === oldName ? { ...img, colour_name: nextName } : img
+            )
+          : prev.images;
+
+      return { ...prev, colours: newCols, images: updatedImgs };
+    });
   };
 
   // Save Article Submit
@@ -862,7 +902,13 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
                             ...editingArticle,
                             colours: [
                               ...cols,
-                              { name: '', hex_code: '#181818', secondary_hex: null, is_available: true, image_url: null },
+                              {
+                                name: buildVariantColourName('#181818', null),
+                                hex_code: '#181818',
+                                secondary_hex: null,
+                                is_available: true,
+                                image_url: null,
+                              },
                             ],
                           });
                         }}
@@ -1037,22 +1083,14 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
                                   <input
                                     type="color"
                                     value={col.hex_code || '#181818'}
-                                    onChange={(e) => {
-                                      const newCols = [...(editingArticle.colours || [])];
-                                      newCols[idx] = { ...newCols[idx], hex_code: e.target.value };
-                                      setEditingArticle({ ...editingArticle, colours: newCols });
-                                    }}
+                                    onChange={(e) => updateColourHex(idx, { hex_code: e.target.value })}
                                     className="w-9 h-9 rounded-lg border border-[#E5DED5] cursor-pointer bg-white p-0.5 flex-shrink-0"
                                     title="Pick Primary Colour"
                                   />
                                   <input
                                     type="text"
                                     value={col.hex_code || ''}
-                                    onChange={(e) => {
-                                      const newCols = [...(editingArticle.colours || [])];
-                                      newCols[idx] = { ...newCols[idx], hex_code: e.target.value };
-                                      setEditingArticle({ ...editingArticle, colours: newCols });
-                                    }}
+                                    onChange={(e) => updateColourHex(idx, { hex_code: e.target.value })}
                                     placeholder="#181818"
                                     className="w-full px-2.5 py-1.5 rounded-lg border border-[#E5DED5] bg-[#FFFDF9] text-xs font-mono uppercase"
                                   />
@@ -1069,11 +1107,7 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
                                   {col.secondary_hex && (
                                     <button
                                       type="button"
-                                      onClick={() => {
-                                        const newCols = [...(editingArticle.colours || [])];
-                                        newCols[idx] = { ...newCols[idx], secondary_hex: null };
-                                        setEditingArticle({ ...editingArticle, colours: newCols });
-                                      }}
+                                      onClick={() => updateColourHex(idx, { secondary_hex: null })}
                                       className="text-[9px] font-bold text-[#8C827A] hover:text-[#D9383A] normal-case"
                                     >
                                       Remove Secondary
@@ -1084,22 +1118,14 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
                                   <input
                                     type="color"
                                     value={col.secondary_hex || '#C5A880'}
-                                    onChange={(e) => {
-                                      const newCols = [...(editingArticle.colours || [])];
-                                      newCols[idx] = { ...newCols[idx], secondary_hex: e.target.value };
-                                      setEditingArticle({ ...editingArticle, colours: newCols });
-                                    }}
+                                    onChange={(e) => updateColourHex(idx, { secondary_hex: e.target.value })}
                                     className="w-9 h-9 rounded-lg border border-[#E5DED5] cursor-pointer bg-white p-0.5 flex-shrink-0"
                                     title="Pick Secondary / Accent Colour"
                                   />
                                   <input
                                     type="text"
                                     value={col.secondary_hex || ''}
-                                    onChange={(e) => {
-                                      const newCols = [...(editingArticle.colours || [])];
-                                      newCols[idx] = { ...newCols[idx], secondary_hex: e.target.value || null };
-                                      setEditingArticle({ ...editingArticle, colours: newCols });
-                                    }}
+                                    onChange={(e) => updateColourHex(idx, { secondary_hex: e.target.value || null })}
                                     placeholder="#C5A880 (Optional secondary)"
                                     className="w-full px-2.5 py-1.5 rounded-lg border border-[#E5DED5] bg-[#FFFDF9] text-xs font-mono uppercase"
                                   />
