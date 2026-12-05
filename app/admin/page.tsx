@@ -48,7 +48,7 @@ export default async function AdminDashboardPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <Link
             href="/admin/articles?action=new"
             className="px-4 py-2.5 rounded-lg bg-[#1C1512] hover:bg-[#D9383A] text-white text-xs font-bold uppercase tracking-wider transition-colors flex items-center gap-2 shadow-sm"
@@ -62,6 +62,13 @@ export default async function AdminDashboardPage() {
           >
             <Layers size={15} />
             <span>New Collection</span>
+          </Link>
+          <Link
+            href="/admin/showcase"
+            className="px-4 py-2.5 rounded-lg border border-[#C5A880] text-[#1C1512] hover:bg-[#C5A880]/20 text-xs font-bold uppercase tracking-wider transition-colors flex items-center gap-2"
+          >
+            <Sparkles size={15} className="text-[#D9383A]" />
+            <span>Homepage Showcase</span>
           </Link>
         </div>
       </div>

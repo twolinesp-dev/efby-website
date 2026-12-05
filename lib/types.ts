@@ -96,3 +96,22 @@ export interface SiteSettings {
   hero_title: string;
   hero_subtitle: string;
 }
+
+export interface ShowcaseCard {
+  article_badge: string;
+  tag_badge?: string;
+  edition_label?: string;
+  title: string;
+  description: string;
+  image: string;
+  primary_cta_label: string;
+  primary_cta_href: string;
+  secondary_cta_label: string;
+  secondary_cta_href: string;
+}
+
+export interface HomepageShowcase {
+  flagship: ShowcaseCard;
+  secondary_top: ShowcaseCard;
+  secondary_bottom: ShowcaseCard;
+}

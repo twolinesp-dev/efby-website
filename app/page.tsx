@@ -13,7 +13,7 @@ import {
   Layers,
   ChevronRight
 } from 'lucide-react';
-import { getCollections, getArticles, getSiteSettings } from '@/lib/catalogue';
+import { getCollections, getArticles, getSiteSettings, getHomepageShowcase } from '@/lib/catalogue';
 import CollectionCard from '@/components/CollectionCard';
 import ArticleCard from '@/components/ArticleCard';
 
@@ -28,6 +28,7 @@ export default async function HomePage() {
   const trendingArticles = await getArticles({ trendingOnly: true, limit: 4 });
   const newlyLaunchedArticles = await getArticles({ newArrivalOnly: true, limit: 4 });
   const settings = await getSiteSettings();
+  const showcase = await getHomepageShowcase();
 
   return (
     <div className="space-y-20 sm:space-y-28 pb-24">
@@ -109,8 +110,8 @@ export default async function HomePage() {
               {/* Main Flagship Masterpiece (7 Cols) */}
               <div className="lg:col-span-7 relative rounded-3xl overflow-hidden border-2 border-[#E5DED5] bg-[#1C1512] text-white shadow-2xl group flex flex-col justify-end min-h-[460px] sm:min-h-[520px]">
                 <Image
-                  src="/uploads/efby_aethel_handbag.webp"
-                  alt="EFBY Aethel Luxury Handbag"
+                  src={showcase.flagship.image || '/uploads/efby_aethel_handbag.webp'}
+                  alt={showcase.flagship.title}
                   fill
                   className="object-cover object-center transition-transform duration-700 group-hover:scale-105 opacity-90 group-hover:opacity-95"
                   priority
@@ -119,38 +120,44 @@ export default async function HomePage() {
                 
                 {/* Floating Metallic Article Tag */}
                 <div className="absolute top-5 left-5 z-10 flex items-center gap-2">
-                  <span className="bg-[#1C1512]/95 backdrop-blur-md text-[#FAF7F2] text-[10px] font-mono font-bold tracking-[0.2em] uppercase px-3.5 py-1.5 rounded-full border border-white/20 shadow-lg">
-                    ARTICLE NO. EF-HB-001
-                  </span>
-                  <span className="bg-[#D9383A] text-white text-[10px] font-bold uppercase tracking-[0.16em] px-2.5 py-1 rounded-full shadow-md">
-                    Atelier Flagship
-                  </span>
+                  {showcase.flagship.article_badge && (
+                    <span className="bg-[#1C1512]/95 backdrop-blur-md text-[#FAF7F2] text-[10px] font-mono font-bold tracking-[0.2em] uppercase px-3.5 py-1.5 rounded-full border border-white/20 shadow-lg">
+                      {showcase.flagship.article_badge}
+                    </span>
+                  )}
+                  {showcase.flagship.tag_badge && (
+                    <span className="bg-[#D9383A] text-white text-[10px] font-bold uppercase tracking-[0.16em] px-2.5 py-1 rounded-full shadow-md">
+                      {showcase.flagship.tag_badge}
+                    </span>
+                  )}
                 </div>
 
                 <div className="relative z-10 p-6 sm:p-10 space-y-3">
-                  <span className="text-[11px] font-bold uppercase tracking-[0.25em] text-[#C5A880]">
-                    Haute Maroquinerie Edition
-                  </span>
+                  {showcase.flagship.edition_label && (
+                    <span className="text-[11px] font-bold uppercase tracking-[0.25em] text-[#C5A880]">
+                      {showcase.flagship.edition_label}
+                    </span>
+                  )}
                   <h3 className="text-2xl sm:text-4xl font-serif font-bold text-white tracking-tight leading-tight">
-                    The Aethel Luxury Handbag
+                    {showcase.flagship.title}
                   </h3>
                   <p className="text-xs sm:text-sm text-[#E8DFD5] max-w-xl leading-relaxed">
-                    Crafted in warm ivory & espresso fine-grain calfskin, finished with champagne gold alloy hardware, interior velvet lining, and hand-painted edges.
+                    {showcase.flagship.description}
                   </p>
                   
                   <div className="pt-3 flex flex-wrap items-center gap-4">
                     <Link
-                      href="/articles/ef-hb-001"
+                      href={showcase.flagship.primary_cta_href || '/collections'}
                       className="px-5 py-2.5 rounded-lg bg-white text-[#1C1512] hover:bg-[#D9383A] hover:text-white text-xs font-bold uppercase tracking-[0.16em] transition-colors flex items-center gap-2"
                     >
-                      <span>Examine Specifications</span>
+                      <span>{showcase.flagship.primary_cta_label || 'Examine Specifications'}</span>
                       <ArrowRight size={14} />
                     </Link>
                     <Link
-                      href="/collections/handbags"
+                      href={showcase.flagship.secondary_cta_href || '/collections'}
                       className="text-xs font-bold uppercase tracking-wider text-[#C5A880] hover:text-white transition-colors"
                     >
-                      View All Handbags →
+                      {showcase.flagship.secondary_cta_label || 'View All →'}
                     </Link>
                   </div>
                 </div>
@@ -158,24 +165,26 @@ export default async function HomePage() {
 
               {/* Secondary Highlights (5 Cols) */}
               <div className="lg:col-span-5 flex flex-col gap-6">
-                {/* School & Travel Ergonomic Feature */}
+                {/* Secondary Top Feature */}
                 <div className="relative rounded-3xl overflow-hidden border border-[#E5DED5] bg-[#FFFDF9] p-6 sm:p-7 shadow-lg flex-1 flex flex-col justify-between group hover:border-[#1C1512] transition-colors">
                   <div className="flex items-start justify-between gap-4">
                     <div>
-                      <span className="text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-[#D9383A] bg-[#FAF0E6] px-2.5 py-1 rounded border border-[#D9383A]/20">
-                        ARTICLE NO. EF-SB-001
-                      </span>
+                      {showcase.secondary_top.article_badge && (
+                        <span className="text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-[#D9383A] bg-[#FAF0E6] px-2.5 py-1 rounded border border-[#D9383A]/20">
+                          {showcase.secondary_top.article_badge}
+                        </span>
+                      )}
                       <h4 className="text-lg sm:text-xl font-serif font-bold text-[#1C1512] mt-2 group-hover:text-[#D9383A] transition-colors">
-                        School Voyager Backpack
+                        {showcase.secondary_top.title}
                       </h4>
                       <p className="text-xs text-[#5E524B] mt-1 leading-relaxed">
-                        Engineered with ergonomic spinal airflow padding, water-resistant ballistic canvas, and heavy-duty load bar-tacking.
+                        {showcase.secondary_top.description}
                       </p>
                     </div>
                     <div className="relative w-20 h-24 sm:w-24 sm:h-28 flex-shrink-0">
                       <Image
-                        src="/images/floating-bags/bag-1.webp"
-                        alt="School Voyager"
+                        src={showcase.secondary_top.image || '/images/floating-bags/bag-1.webp'}
+                        alt={showcase.secondary_top.title}
                         fill
                         className="object-contain transition-transform duration-500 group-hover:scale-110"
                       />
@@ -183,39 +192,41 @@ export default async function HomePage() {
                   </div>
                   <div className="pt-4 border-t border-[#E5DED5] flex items-center justify-between text-xs">
                     <Link
-                      href="/articles/ef-sb-001"
+                      href={showcase.secondary_top.primary_cta_href || '/collections'}
                       className="font-bold uppercase tracking-wider text-[#1C1512] group-hover:text-[#D9383A] transition-colors flex items-center gap-1.5"
                     >
-                      <span>Model Specs</span>
+                      <span>{showcase.secondary_top.primary_cta_label || 'Model Specs'}</span>
                       <ChevronRight size={14} />
                     </Link>
                     <Link
-                      href="/collections/school-bags"
+                      href={showcase.secondary_top.secondary_cta_href || '/collections'}
                       className="text-[11px] text-[#8C827A] hover:text-[#1C1512] uppercase tracking-wider font-semibold"
                     >
-                      Explore School Line →
+                      {showcase.secondary_top.secondary_cta_label || 'Explore Line →'}
                     </Link>
                   </div>
                 </div>
 
-                {/* Executive Heritage Briefcase */}
+                {/* Secondary Bottom Feature */}
                 <div className="relative rounded-3xl overflow-hidden border border-[#E5DED5] bg-[#FFFDF9] p-6 sm:p-7 shadow-lg flex-1 flex flex-col justify-between group hover:border-[#1C1512] transition-colors">
                   <div className="flex items-start justify-between gap-4">
                     <div>
-                      <span className="text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-[#D9383A] bg-[#FAF0E6] px-2.5 py-1 rounded border border-[#D9383A]/20">
-                        ARTICLE NO. EF-BC-001
-                      </span>
+                      {showcase.secondary_bottom.article_badge && (
+                        <span className="text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-[#D9383A] bg-[#FAF0E6] px-2.5 py-1 rounded border border-[#D9383A]/20">
+                          {showcase.secondary_bottom.article_badge}
+                        </span>
+                      )}
                       <h4 className="text-lg sm:text-xl font-serif font-bold text-[#1C1512] mt-2 group-hover:text-[#D9383A] transition-colors">
-                        Executive Heritage Briefcase
+                        {showcase.secondary_bottom.title}
                       </h4>
                       <p className="text-xs text-[#5E524B] mt-1 leading-relaxed">
-                        Padded 16-inch workstation compartment, trolley strap pass-through, and architectural saddle leather framing.
+                        {showcase.secondary_bottom.description}
                       </p>
                     </div>
                     <div className="relative w-20 h-24 sm:w-24 sm:h-28 flex-shrink-0">
                       <Image
-                        src="/images/floating-bags/bag-7.webp"
-                        alt="Executive Heritage Briefcase"
+                        src={showcase.secondary_bottom.image || '/images/floating-bags/bag-7.webp'}
+                        alt={showcase.secondary_bottom.title}
                         fill
                         className="object-contain transition-transform duration-500 group-hover:scale-110"
                       />
@@ -223,17 +234,17 @@ export default async function HomePage() {
                   </div>
                   <div className="pt-4 border-t border-[#E5DED5] flex items-center justify-between text-xs">
                     <Link
-                      href="/articles/ef-bc-001"
+                      href={showcase.secondary_bottom.primary_cta_href || '/collections'}
                       className="font-bold uppercase tracking-wider text-[#1C1512] group-hover:text-[#D9383A] transition-colors flex items-center gap-1.5"
                     >
-                      <span>Model Specs</span>
+                      <span>{showcase.secondary_bottom.primary_cta_label || 'Model Specs'}</span>
                       <ChevronRight size={14} />
                     </Link>
                     <Link
-                      href="/collections/executive-briefcases"
+                      href={showcase.secondary_bottom.secondary_cta_href || '/collections'}
                       className="text-[11px] text-[#8C827A] hover:text-[#1C1512] uppercase tracking-wider font-semibold"
                     >
-                      Explore Executive Line →
+                      {showcase.secondary_bottom.secondary_cta_label || 'Explore Line →'}
                     </Link>
                   </div>
                 </div>

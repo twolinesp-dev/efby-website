@@ -11,7 +11,8 @@ import {
   LogOut, 
   ExternalLink,
   ShieldCheck,
-  LayoutDashboard
+  LayoutDashboard,
+  Sparkles
 } from 'lucide-react';
 import { isAuthenticatedAdmin } from '@/lib/auth';
 
@@ -97,6 +98,13 @@ export default async function AdminLayout({
           >
             <Layers size={15} className="text-[#C5A880]" />
             <span>Collections</span>
+          </Link>
+          <Link
+            href="/admin/showcase"
+            className="flex items-center gap-2 py-2 px-3 rounded-lg text-[#1C1512] hover:bg-[#EFE9E1] transition-colors whitespace-nowrap"
+          >
+            <Sparkles size={15} className="text-[#D9383A]" />
+            <span>Homepage Showcase</span>
           </Link>
           <Link
             href="/admin/enquiries"

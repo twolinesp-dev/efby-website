@@ -1,6 +1,7 @@
 import sqlite from './db';
 import { supabase, supabaseAdmin, isSupabaseConfigured } from './supabase';
-import { Collection, Article, ArticleColour, ArticleImage, Enquiry, SiteSettings } from './types';
+import { Collection, Article, ArticleColour, ArticleImage, Enquiry, SiteSettings, HomepageShowcase } from './types';
+import { DEFAULT_HOMEPAGE_SHOWCASE } from './showcase-defaults';
 import crypto from 'crypto';
 
 // Prefer admin client on server (bypasses RLS); fall back to anon client if needed
@@ -1691,4 +1692,86 @@ export async function deleteCollection(id: string): Promise<boolean> {
 
   const res = sqlite.prepare('DELETE FROM collections WHERE id = ?').run(id);
   return res.changes > 0;
+}
+
+// 7. Homepage Signature Atelier Showcase
+const HOMEPAGE_SHOWCASE_KEY = 'homepage_showcase';
+
+export async function getHomepageShowcase(): Promise<HomepageShowcase> {
+  let rawJson: string | null = null;
+
+  const sb = getSupabaseClient();
+  let loadedFromSupabase = false;
+  if (sb) {
+    try {
+      const { data, error } = await sb
+        .from('site_settings')
+        .select('value')
+        .eq('key', HOMEPAGE_SHOWCASE_KEY)
+        .maybeSingle();
+      if (error) throw error;
+      rawJson = data?.value || null;
+      loadedFromSupabase = true;
+    } catch (err) {
+      if (!isNetworkOrConfigError(err)) throw err;
+      console.warn('Supabase unreachable in getHomepageShowcase, falling back to SQLite:', (err as any)?.message);
+    }
+  }
+
+  if (!loadedFromSupabase) {
+    const row = sqlite
+      .prepare('SELECT value FROM site_settings WHERE key = ?')
+      .get(HOMEPAGE_SHOWCASE_KEY) as { value: string } | undefined;
+    rawJson = row?.value || null;
+  }
+
+  if (!rawJson) {
+    return DEFAULT_HOMEPAGE_SHOWCASE;
+  }
+
+  try {
+    const parsed = JSON.parse(rawJson);
+    return {
+      flagship: { ...DEFAULT_HOMEPAGE_SHOWCASE.flagship, ...(parsed.flagship || {}) },
+      secondary_top: { ...DEFAULT_HOMEPAGE_SHOWCASE.secondary_top, ...(parsed.secondary_top || {}) },
+      secondary_bottom: { ...DEFAULT_HOMEPAGE_SHOWCASE.secondary_bottom, ...(parsed.secondary_bottom || {}) },
+    };
+  } catch {
+    return DEFAULT_HOMEPAGE_SHOWCASE;
+  }
+}
+
+export async function updateHomepageShowcase(showcase: HomepageShowcase): Promise<boolean> {
+  const serialized = JSON.stringify(showcase);
+
+  const sb = getSupabaseClient();
+  if (sb) {
+    const { error } = await sb.from('site_settings').upsert(
+      {
+        key: HOMEPAGE_SHOWCASE_KEY,
+        value: serialized,
+        description: 'Homepage Signature Atelier Showcase 3-card configuration',
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'key' }
+    );
+    if (error) throw error;
+    return true;
+  }
+
+  if (process.env.VERCEL) {
+    throw new Error('Database is not connected to Supabase on Vercel. Configure Supabase environment variables.');
+  }
+
+  sqlite
+    .prepare(`
+      INSERT INTO site_settings (key, value, description) VALUES (?, ?, ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')
+    `)
+    .run(
+      HOMEPAGE_SHOWCASE_KEY,
+      serialized,
+      'Homepage Signature Atelier Showcase 3-card configuration'
+    );
+  return true;
 }
