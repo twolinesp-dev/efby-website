@@ -19,10 +19,23 @@ import {
   Layers, 
   Tag, 
   ExternalLink,
-  ChevronDown
+  ChevronDown,
+  ChevronUp,
+  Palette
 } from 'lucide-react';
 import { Article, Collection, ArticleColour, ArticleImage } from '@/lib/types';
 import { formatArticleNumber, isAutoArticleNumber } from '@/lib/article-utils';
+
+const COLOUR_PRESETS: { name: string; hex_code: string; secondary_hex?: string | null }[] = [
+  { name: 'Obsidian Black', hex_code: '#18181B' },
+  { name: 'Warm Ivory', hex_code: '#FAF7F2' },
+  { name: 'Espresso Brown', hex_code: '#2B1B17' },
+  { name: 'Cognac Amber', hex_code: '#8B4513' },
+  { name: 'Royal Sapphire', hex_code: '#1E3A8A' },
+  { name: 'Crimson Scarlet', hex_code: '#DC2626' },
+  { name: 'Olive Drab', hex_code: '#556B2F' },
+  { name: 'Steel Slate', hex_code: '#64748B' },
+];
 
 interface ArticleCatalogueManagerProps {
   initialArticles: Article[];
@@ -594,7 +607,7 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
                     : 'border-transparent text-[#5E524B] hover:text-[#1C1512]'
                 }`}
               >
-                2. Colours & Specifications
+                2. Variants &amp; Colours ({editingArticle.colours?.length || 0})
               </button>
               <button
                 type="button"
@@ -732,21 +745,63 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
                       className="w-full px-3.5 py-2.5 rounded-lg border border-[#E5DED5] bg-[#FFFDF9] text-sm text-[#1C1512] outline-none resize-none"
                     />
                   </div>
+
+                  {/* Quick Variants & Colours Overview + Jump */}
+                  <div className="p-4 rounded-xl border border-[#E5DED5] bg-[#FFFDF9] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-1">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#1C1512] flex items-center gap-1.5">
+                        <Palette size={14} className="text-[#D9383A]" />
+                        <span>Colour Variants ({editingArticle.colours?.length || 0})</span>
+                      </span>
+                      {editingArticle.colours && editingArticle.colours.length > 0 ? (
+                        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                          {editingArticle.colours.map((c, i) => (
+                            <span
+                              key={i}
+                              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#FAF7F2] border border-[#E5DED5] text-[10px] font-semibold text-[#1C1512]"
+                            >
+                              <span
+                                className="w-2.5 h-2.5 rounded-full border border-black/20"
+                                style={{
+                                  background: c.secondary_hex
+                                    ? `linear-gradient(135deg, ${c.hex_code} 50%, ${c.secondary_hex} 50%)`
+                                    : c.hex_code,
+                                }}
+                              />
+                              <span>{c.name || 'Unnamed'}</span>
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-[#8C827A]">
+                          No variants added yet. Add colour options with separate photos for each colour.
+                        </p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('details')}
+                      className="px-4 py-2 rounded-lg bg-[#1C1512] hover:bg-[#D9383A] text-white text-[11px] font-bold uppercase tracking-wider transition-colors flex items-center gap-1.5 flex-shrink-0 self-start sm:self-auto"
+                    >
+                      <Palette size={13} />
+                      <span>Manage Variants →</span>
+                    </button>
+                  </div>
                 </div>
               )}
 
-              {/* TAB 2: COLOURS & SPECIFICATIONS */}
+              {/* TAB 2: VARIANTS, COLOURS & SPECIFICATIONS */}
               {activeTab === 'details' && (
                 <div className="space-y-5">
                   {/* Colours Management with Image against Colour */}
                   <div className="space-y-4">
-                    <div className="flex items-center justify-between border-b border-[#E5DED5] pb-2">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5DED5] pb-3">
                       <div>
                         <label className="text-xs font-bold uppercase tracking-wider text-[#1C1512] block">
-                          Colour Variations & Swatch Images
+                          Item Variants (Colour Changes &amp; Photos)
                         </label>
                         <p className="text-[11px] text-[#5E524B]">
-                          Add colours for this bag model. You can attach an image directly against each colour so customers see the bag in that exact shade when selected.
+                          Add colour variants for this bag. Attach an image to each variant so customers can switch colours and preview the matching photo.
                         </p>
                       </div>
                       <button
@@ -755,13 +810,65 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
                           const cols = editingArticle.colours || [];
                           setEditingArticle({
                             ...editingArticle,
-                            colours: [...cols, { name: '', hex_code: '#181818', secondary_hex: '#C5A880', image_url: null }],
+                            colours: [
+                              ...cols,
+                              { name: '', hex_code: '#181818', secondary_hex: null, is_available: true, image_url: null },
+                            ],
                           });
                         }}
-                        className="px-3 py-1.5 rounded-lg bg-[#1C1512] hover:bg-[#D9383A] text-white text-xs font-bold uppercase tracking-wider transition-colors shadow-sm flex-shrink-0"
+                        className="px-3.5 py-2 rounded-lg bg-[#1C1512] hover:bg-[#D9383A] text-white text-xs font-bold uppercase tracking-wider transition-colors shadow-sm flex-shrink-0 self-start sm:self-auto"
                       >
-                        + Add Colour
+                        + Add Variant
                       </button>
+                    </div>
+
+                    {/* 1-Click Colour Variant Presets */}
+                    <div className="p-3 rounded-xl bg-[#FFFDF9] border border-[#E5DED5] space-y-2">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#8C827A] block">
+                        Quick-Add Colour Presets:
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {COLOUR_PRESETS.map((preset) => {
+                          const alreadyAdded = (editingArticle.colours || []).some(
+                            (c) => c.name.toLowerCase() === preset.name.toLowerCase()
+                          );
+                          return (
+                            <button
+                              key={preset.name}
+                              type="button"
+                              disabled={alreadyAdded}
+                              onClick={() => {
+                                const cols = editingArticle.colours || [];
+                                setEditingArticle({
+                                  ...editingArticle,
+                                  colours: [
+                                    ...cols,
+                                    {
+                                      name: preset.name,
+                                      hex_code: preset.hex_code,
+                                      secondary_hex: preset.secondary_hex || null,
+                                      is_available: true,
+                                      image_url: null,
+                                    },
+                                  ],
+                                });
+                              }}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold transition-colors ${
+                                alreadyAdded
+                                  ? 'border-[#E5DED5] bg-[#EFE9E1] text-[#8C827A] opacity-60 cursor-not-allowed'
+                                  : 'border-[#E5DED5] bg-[#FAF7F2] text-[#1C1512] hover:border-[#1C1512]'
+                              }`}
+                            >
+                              <span
+                                className="w-3 h-3 rounded-full border border-black/20"
+                                style={{ backgroundColor: preset.hex_code }}
+                              />
+                              <span>{preset.name}</span>
+                              {!alreadyAdded && <Plus size={11} />}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
 
                     <div className="space-y-4">
@@ -771,8 +878,8 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
                             key={idx} 
                             className="bg-[#FAF7F2] border border-[#E5DED5] p-3.5 sm:p-4 rounded-xl space-y-3.5 shadow-xs hover:border-[#1C1512]/40 transition-colors"
                           >
-                            {/* Variation Name, Dual-Tone Live Swatch, and Remove */}
-                            <div className="flex items-center gap-3">
+                            {/* Variation Name, Dual-Tone Live Swatch, Availability, Reorder, and Remove */}
+                            <div className="flex flex-wrap items-center gap-2.5">
                               {/* Live Dual-Tone Preview Swatch */}
                               <div 
                                 className="w-8 h-8 rounded-full border border-black/20 shadow-xs flex-shrink-0"
@@ -784,7 +891,7 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
                                 title="Dual-tone colour preview"
                               />
 
-                              <div className="flex-1">
+                              <div className="flex-1 min-w-[180px]">
                                 <input
                                   type="text"
                                   value={col.name}
@@ -805,9 +912,54 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
                                       images: updatedImgs 
                                     });
                                   }}
-                                  placeholder="Variation Name (e.g. Obsidian Black & Champagne Gold, Navy / Tan Trim)..."
+                                  placeholder="Variant / Colour Name (e.g. Obsidian Black, Navy / Tan Trim)..."
                                   className="w-full px-3.5 py-2 rounded-lg border border-[#E5DED5] bg-[#FFFDF9] text-xs text-[#1C1512] font-semibold outline-none focus:border-[#1C1512]"
                                 />
+                              </div>
+
+                              {/* Availability Toggle */}
+                              <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#E5DED5] bg-white text-[11px] font-semibold text-[#1C1512] cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={col.is_available !== false}
+                                  onChange={(e) => {
+                                    const newCols = [...(editingArticle.colours || [])];
+                                    newCols[idx] = { ...newCols[idx], is_available: e.target.checked };
+                                    setEditingArticle({ ...editingArticle, colours: newCols });
+                                  }}
+                                  className="accent-emerald-700 w-3.5 h-3.5"
+                                />
+                                <span>{col.is_available !== false ? 'In Stock' : 'Out of Stock'}</span>
+                              </label>
+
+                              {/* Reorder Buttons */}
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  disabled={idx === 0}
+                                  onClick={() => {
+                                    const newCols = [...(editingArticle.colours || [])];
+                                    [newCols[idx - 1], newCols[idx]] = [newCols[idx], newCols[idx - 1]];
+                                    setEditingArticle({ ...editingArticle, colours: newCols });
+                                  }}
+                                  className="p-1.5 rounded border border-[#E5DED5] bg-white text-[#5E524B] hover:text-[#1C1512] disabled:opacity-30"
+                                  title="Move variant up"
+                                >
+                                  <ChevronUp size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={idx === (editingArticle.colours?.length || 0) - 1}
+                                  onClick={() => {
+                                    const newCols = [...(editingArticle.colours || [])];
+                                    [newCols[idx], newCols[idx + 1]] = [newCols[idx + 1], newCols[idx]];
+                                    setEditingArticle({ ...editingArticle, colours: newCols });
+                                  }}
+                                  className="p-1.5 rounded border border-[#E5DED5] bg-white text-[#5E524B] hover:text-[#1C1512] disabled:opacity-30"
+                                  title="Move variant down"
+                                >
+                                  <ChevronDown size={13} />
+                                </button>
                               </div>
 
                               <button
@@ -817,7 +969,7 @@ export default function ArticleCatalogueManager({ initialArticles, collections }
                                   setEditingArticle({ ...editingArticle, colours: newCols });
                                 }}
                                 className="text-[#8C827A] hover:text-[#D9383A] p-2 rounded-lg hover:bg-red-50 transition-colors"
-                                title="Remove this colour variation"
+                                title="Remove this variant"
                               >
                                 <Trash2 size={16} />
                               </button>

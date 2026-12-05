@@ -27,18 +27,49 @@ interface ArticleDetailViewProps {
   relatedArticles?: Article[];
   showPrice?: boolean;
   whatsappNumber?: string;
+  initialColour?: string;
 }
 
 export default function ArticleDetailView({ 
   article, 
   relatedArticles = [], 
   showPrice = true,
-  whatsappNumber
+  whatsappNumber,
+  initialColour
 }: ArticleDetailViewProps) {
-  const [enquiryOpen, setEnquiryOpen] = useState(false);
-  const [selectedColour, setSelectedColour] = useState<string | null>(
-    article.colours && article.colours.length > 0 ? article.colours[0].name : null
+  const resolveImageForColour = React.useCallback(
+    (colourName: string | null): string => {
+      if (colourName) {
+        const colMatch = article.colours?.find(
+          (c) => c.name.toLowerCase() === colourName.toLowerCase()
+        );
+        if (colMatch?.image_url) return colMatch.image_url;
+        if (article.images) {
+          const imgMatch = article.images.find(
+            (img) => img.colour_name?.toLowerCase() === colourName.toLowerCase()
+          );
+          if (imgMatch) return imgMatch.image_url;
+        }
+      }
+      return article.main_image;
+    },
+    [article.colours, article.images, article.main_image]
   );
+
+  const defaultColourName = React.useMemo(() => {
+    if (!article.colours || article.colours.length === 0) return null;
+    if (initialColour) {
+      const matched = article.colours.find(
+        (c) => c.name.toLowerCase() === initialColour.toLowerCase()
+      );
+      if (matched) return matched.name;
+    }
+    const firstAvailable = article.colours.find((c) => c.is_available !== false);
+    return (firstAvailable || article.colours[0]).name;
+  }, [article.colours, initialColour]);
+
+  const [enquiryOpen, setEnquiryOpen] = useState(false);
+  const [selectedColour, setSelectedColour] = useState<string | null>(defaultColourName);
   const [liveWhatsApp, setLiveWhatsApp] = useState<string>(
     whatsappNumber || '+919847000000'
   );
@@ -79,31 +110,15 @@ export default function ArticleDetailView({
     return list;
   }, [article.main_image, article.colours, article.images]);
 
-  const [activeImage, setActiveImage] = useState<string>(allImages[0] || article.main_image);
+  const [activeImage, setActiveImage] = useState<string>(
+    () => resolveImageForColour(defaultColourName) || allImages[0] || article.main_image
+  );
   const [zoomOpen, setZoomOpen] = useState(false);
 
-  // When user selects a colour, switch image if there is an associated colour image
+  // When user selects a colour variant, switch to its photo or fall back to main_image
   const handleSelectColour = (colourName: string) => {
     setSelectedColour(colourName);
-    
-    // 1. Direct match on colour object image_url
-    const colMatch = article.colours?.find(
-      (c) => c.name.toLowerCase() === colourName.toLowerCase()
-    );
-    if (colMatch?.image_url) {
-      setActiveImage(colMatch.image_url);
-      return;
-    }
-
-    // 2. Match on article_images tagged with this colour
-    if (article.images) {
-      const match = article.images.find(
-        (img) => img.colour_name?.toLowerCase() === colourName.toLowerCase()
-      );
-      if (match) {
-        setActiveImage(match.image_url);
-      }
-    }
+    setActiveImage(resolveImageForColour(colourName));
   };
 
   const cleanArticleNumber = formatArticleNumber(article.article_number);
@@ -272,46 +287,67 @@ export default function ArticleDetailView({
               </div>
             )}
 
-            {/* Colour Selector */}
+            {/* Colour Variant Selector */}
             {article.colours && article.colours.length > 0 && (
-              <div className="space-y-2 pt-2">
+              <div className="space-y-2.5 pt-2">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-bold uppercase tracking-wider text-[#1C1512]">
-                    Available Colours:
+                    Colour Variants ({article.colours.length}):
                   </span>
-                  <span className="font-medium text-[#5E524B]">
+                  <span className="font-semibold text-[#5E524B]">
                     {selectedColour || 'Select a colour'}
                   </span>
                 </div>
-                <div className="flex items-center gap-2.5">
-                  {article.colours.map((col, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => handleSelectColour(col.name)}
-                      className={`group relative flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all ${
-                        selectedColour === col.name
-                          ? 'border-[#1C1512] bg-[#1C1512] text-white shadow-sm'
-                          : 'border-[#E5DED5] bg-[#FFFDF9] text-[#1C1512] hover:border-[#1C1512]'
-                      }`}
-                    >
-                      {col.secondary_hex ? (
-                        <span
-                          className="w-4 h-4 rounded-full border border-black/20 flex-shrink-0 overflow-hidden shadow-xs"
-                          style={{
-                            background: `linear-gradient(135deg, ${col.hex_code} 50%, ${col.secondary_hex} 50%)`
-                          }}
-                          title={`Primary: ${col.hex_code}, Secondary: ${col.secondary_hex}`}
-                        />
-                      ) : (
-                        <span
-                          className="w-4 h-4 rounded-full border border-black/20 flex-shrink-0 shadow-xs"
-                          style={{ backgroundColor: col.hex_code }}
-                        />
-                      )}
-                      <span>{col.name}</span>
-                    </button>
-                  ))}
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {article.colours.map((col, idx) => {
+                    const isSelected = selectedColour === col.name;
+                    const isOutOfStock = col.is_available === false;
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => handleSelectColour(col.name)}
+                        className={`group relative flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all ${
+                          isSelected
+                            ? 'border-[#1C1512] bg-[#1C1512] text-white shadow-sm'
+                            : 'border-[#E5DED5] bg-[#FFFDF9] text-[#1C1512] hover:border-[#1C1512]'
+                        } ${isOutOfStock ? 'opacity-65' : ''}`}
+                      >
+                        {col.image_url && (
+                          <span className="relative w-5 h-5 rounded overflow-hidden border border-black/15 flex-shrink-0 bg-white">
+                            <Image
+                              src={col.image_url}
+                              alt={col.name}
+                              fill
+                              className="object-cover"
+                            />
+                          </span>
+                        )}
+                        {col.secondary_hex ? (
+                          <span
+                            className="w-4 h-4 rounded-full border border-black/20 flex-shrink-0 overflow-hidden shadow-xs"
+                            style={{
+                              background: `linear-gradient(135deg, ${col.hex_code} 50%, ${col.secondary_hex} 50%)`
+                            }}
+                            title={`Primary: ${col.hex_code}, Secondary: ${col.secondary_hex}`}
+                          />
+                        ) : (
+                          <span
+                            className="w-4 h-4 rounded-full border border-black/20 flex-shrink-0 shadow-xs"
+                            style={{ backgroundColor: col.hex_code }}
+                          />
+                        )}
+                        <span>{col.name}</span>
+                        {isOutOfStock && (
+                          <span className={`text-[9px] uppercase tracking-wider px-1.5 py-0.2 rounded ${
+                            isSelected ? 'bg-white/20 text-white' : 'bg-[#EFE9E1] text-[#8C827A]'
+                          }`}>
+                            Out of Stock
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}

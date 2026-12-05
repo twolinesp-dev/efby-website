@@ -1310,8 +1310,8 @@ export async function saveArticle(data: any): Promise<{ success: boolean; articl
       if (Array.isArray(data.colours)) {
         sqlite.prepare('DELETE FROM article_colours WHERE article_id = ?').run(articleId);
         const insColour = sqlite.prepare(`
-          INSERT INTO article_colours (id, article_id, name, hex_code, secondary_hex, display_order, image_url)
-          VALUES (?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO article_colours (id, article_id, name, hex_code, secondary_hex, display_order, is_available, image_url)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         `);
         let idx = 1;
         for (const col of data.colours) {
@@ -1323,6 +1323,7 @@ export async function saveArticle(data: any): Promise<{ success: boolean; articl
               col.hex_code || '#000000',
               col.secondary_hex ? col.secondary_hex.trim() : null,
               idx,
+              col.is_available !== false ? 1 : 0,
               col.image_url ? col.image_url.trim() : null
             );
             idx++;

@@ -32,12 +32,16 @@ export default function ArticleCard({ article, showPrice = true }: ArticleCardPr
     return article.main_image;
   }, [activeColour, article.colours, article.images, article.main_image]);
 
+  const articleHref = activeColour
+    ? `/articles/${article.slug}?colour=${encodeURIComponent(activeColour)}`
+    : `/articles/${article.slug}`;
+
   return (
     <>
       <div className="group bg-[#FFFDF9] rounded-xl border border-[#E5DED5] overflow-hidden flex flex-col transition-all duration-300 hover:shadow-xl hover:border-[#1C1512]/30 hover:-translate-y-1">
         {/* Card Header Badges & Image */}
         <div className="relative aspect-[4/5] bg-[#FAF7F2] overflow-hidden">
-          <Link href={`/articles/${article.slug}`} className="block w-full h-full">
+          <Link href={articleHref} className="block w-full h-full">
             <Image
               src={displayImage}
               alt={article.model_name || formatArticleNumber(article.article_number) || 'EFBY Bag'}
@@ -65,7 +69,7 @@ export default function ArticleCard({ article, showPrice = true }: ArticleCardPr
           {/* Quick Actions Hover Overlay */}
           <div className="absolute inset-x-3 bottom-3 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex gap-2 z-10">
             <Link
-              href={`/articles/${article.slug}`}
+              href={articleHref}
               className="flex-1 py-2 px-3 bg-[#FAF7F2]/95 backdrop-blur-sm hover:bg-[#1C1512] hover:text-[#FAF7F2] text-[#1C1512] text-[11px] font-bold uppercase tracking-wider rounded-lg flex items-center justify-center gap-1.5 transition-colors shadow-md"
             >
               <Eye size={14} />
@@ -104,7 +108,7 @@ export default function ArticleCard({ article, showPrice = true }: ArticleCardPr
 
             {/* Model Name */}
             <h3 className="text-sm sm:text-base font-semibold text-[#1C1512] group-hover:text-[#D9383A] transition-colors line-clamp-1">
-              <Link href={`/articles/${article.slug}`}>
+              <Link href={articleHref}>
                 {article.model_name || 'Standard Production Model'}
               </Link>
             </h3>
@@ -118,24 +122,24 @@ export default function ArticleCard({ article, showPrice = true }: ArticleCardPr
           </div>
 
           <div className="pt-2 border-t border-[#E5DED5]/70 space-y-3">
-            {/* Colour Swatches */}
+            {/* Colour Variant Swatches */}
             {article.colours && article.colours.length > 0 && (
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-[11px] uppercase tracking-wider text-[#8C827A] font-medium">
-                  Colours:
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="text-[11px] text-[#5E524B] font-medium truncate">
+                  {activeColour || `${article.colours.length} Colours`}
                 </span>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 flex-shrink-0">
                   {article.colours.map((c, i) => (
                     <button
                       key={i}
                       type="button"
                       onClick={() => setActiveColour(c.name)}
-                      title={`${c.name}${c.secondary_hex ? ` (${c.hex_code} / ${c.secondary_hex})` : ` (${c.hex_code})`}`}
+                      title={`${c.name}${c.is_available === false ? ' (Out of Stock)' : ''}${c.secondary_hex ? ` (${c.hex_code} / ${c.secondary_hex})` : ` (${c.hex_code})`}`}
                       className={`w-4 h-4 rounded-full border transition-all overflow-hidden flex-shrink-0 ${
                         activeColour === c.name
                           ? 'ring-2 ring-[#1C1512] scale-110 shadow-xs'
                           : 'border-[#E5DED5] hover:scale-110'
-                      }`}
+                      } ${c.is_available === false ? 'opacity-40' : ''}`}
                       style={{ 
                         background: c.secondary_hex 
                           ? `linear-gradient(135deg, ${c.hex_code} 50%, ${c.secondary_hex} 50%)`
@@ -170,7 +174,7 @@ export default function ArticleCard({ article, showPrice = true }: ArticleCardPr
             {/* Bottom Actions */}
             <div className="grid grid-cols-2 gap-2 pt-1">
               <Link
-                href={`/articles/${article.slug}`}
+                href={articleHref}
                 className="py-2 px-3 text-center rounded border border-[#1C1512] text-[#1C1512] hover:bg-[#1C1512] hover:text-[#FAF7F2] text-[11px] font-bold uppercase tracking-wider transition-all"
               >
                 View Article

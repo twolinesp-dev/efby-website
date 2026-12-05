@@ -7,6 +7,7 @@ import ArticleDetailView from '@/components/ArticleDetailView';
 
 interface Props {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ colour?: string }>;
 }
 
 export const dynamic = 'force-dynamic';
@@ -42,8 +43,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function ArticlePage({ params }: Props) {
+export default async function ArticlePage({ params, searchParams }: Props) {
   const { slug } = await params;
+  const { colour } = await searchParams;
   const article = await getArticleBySlugOrNumber(slug);
 
   if (!article) {
@@ -67,6 +69,7 @@ export default async function ArticlePage({ params }: Props) {
         relatedArticles={relatedArticles}
         showPrice={settings.global_price_display}
         whatsappNumber={settings.whatsapp_number}
+        initialColour={colour}
       />
     </div>
   );
