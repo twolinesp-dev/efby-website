@@ -88,11 +88,10 @@ export default function ManufacturingPage() {
           .
         </p>
 
-        {/* TODO: Confirm whether custom branding, private label, or custom specs are offered before publishing customization details. */}
-        <div className="bg-[#FAF7F2] border border-dashed border-[#C5A880] rounded-2xl p-6 space-y-2">
+        <div className="bg-[#FFFDF9] border border-[#E5DED5] rounded-2xl p-6 space-y-2">
           <h2 className="text-base font-serif font-bold text-[#1C1512]">Custom Orders &amp; Branding</h2>
           <p className="text-sm text-[#5E524B]">
-            TODO: Customization options (logo printing, custom colors, or private labeling) pending confirmation from EFBY.
+            Customization depends on the order. Contact us with your requirements to check feasibility.
           </p>
         </div>
 

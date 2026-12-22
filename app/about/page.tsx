@@ -37,23 +37,20 @@ export default function AboutPage() {
       </section>
 
       <section className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-        {/* TODO: Replace with verified EFBY company story */}
-        <div className="bg-[#FFFDF9] border border-dashed border-[#C5A880] rounded-2xl p-6 sm:p-8 space-y-2">
+        <div className="bg-[#FFFDF9] border border-[#E5DED5] rounded-2xl p-6 sm:p-8 space-y-3">
           <h2 className="text-xl font-serif font-bold text-[#1C1512]">Our Story</h2>
-          <p className="text-sm text-[#5E524B]">
-            TODO: Add EFBY company story and background here.
+          <p className="text-sm text-[#5E524B] leading-relaxed">
+            EFBY Bags is manufactured by Sanbags. Started in Alappuzha as a small brand, EFBY is currently marking its 5th anniversary with multiple outlets across Kerala and India.
           </p>
         </div>
 
-        {/* TODO: Replace with exact street address */}
-        <div className="bg-[#FFFDF9] border border-dashed border-[#C5A880] rounded-2xl p-6 sm:p-8 space-y-2">
+        <div className="bg-[#FFFDF9] border border-[#E5DED5] rounded-2xl p-6 sm:p-8 space-y-2">
           <div className="flex items-center gap-2">
             <MapPin size={18} className="text-[#D9383A]" />
-            <h2 className="text-xl font-serif font-bold text-[#1C1512]">Factory Address</h2>
+            <h2 className="text-xl font-serif font-bold text-[#1C1512]">Office Address</h2>
           </div>
-          <p className="text-sm text-[#5E524B]">Alappuzha, Kerala, India</p>
-          <p className="text-xs text-[#8C827A]">
-            TODO: Add full street address, landmark, and PIN code here.
+          <p className="text-sm text-[#5E524B]">
+            EFBY Bags, Masthanpalli Complex, Stone Bridge, Alappuzha, Kerala, India
           </p>
         </div>
 

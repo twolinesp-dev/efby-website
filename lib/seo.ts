@@ -49,6 +49,7 @@ export const organizationJsonLd = {
     'EFBY is a bag manufacturer and wholesale distributor in Alappuzha, Kerala, India, manufacturing school bags, office bags, laptop bags, handbags, and travel bags, and exporting to UAE, Bahrain, and Oman.',
   address: {
     '@type': 'PostalAddress',
+    streetAddress: 'EFBY Bags, Masthanpalli Complex, Stone Bridge',
     addressLocality: 'Alappuzha',
     addressRegion: 'Kerala',
     addressCountry: 'IN',
@@ -66,6 +67,7 @@ export const localBusinessJsonLd = {
     'Bag manufacturer and distributor in Alappuzha, Kerala, India with average production capacity of around 300 units per day and no minimum order quantity.',
   address: {
     '@type': 'PostalAddress',
+    streetAddress: 'EFBY Bags, Masthanpalli Complex, Stone Bridge',
     addressLocality: 'Alappuzha',
     addressRegion: 'Kerala',
     addressCountry: 'IN',
