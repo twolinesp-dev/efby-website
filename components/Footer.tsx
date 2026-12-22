@@ -120,36 +120,40 @@ export default function Footer({ initialSettings }: FooterProps) {
             </ul>
           </div>
 
-          {/* Dynamic Lines Column */}
+          {/* Company & Trade Column */}
           <div className="space-y-4">
             <h4 className="text-xs font-bold uppercase tracking-[0.2em] text-[#C5A880]">
-              Discover
+              Company &amp; Trade
             </h4>
             <ul className="space-y-2.5 text-xs text-[#CBBFB3]">
               <li>
-                <Link href="/collections/trending" className="hover:text-white transition-colors flex items-center gap-2">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#D9383A]" />
-                  <span>Trending Bag Models</span>
+                <Link href="/manufacturing" className="hover:text-white transition-colors">
+                  Manufacturing (Alappuzha)
                 </Link>
               </li>
               <li>
-                <Link href="/collections/newly-launched" className="hover:text-white transition-colors">
-                  Newly Launched Articles
+                <Link href="/wholesale" className="hover:text-white transition-colors">
+                  Wholesale (No MOQ)
                 </Link>
               </li>
               <li>
-                <Link href="/#about" className="hover:text-white transition-colors">
-                  Manufacturing Standards
+                <Link href="/export" className="hover:text-white transition-colors">
+                  Export (UAE, Bahrain, Oman)
                 </Link>
               </li>
               <li>
-                <Link href="/#warranty" className="hover:text-white transition-colors">
-                  12-Month Guarantee
+                <Link href="/faq" className="hover:text-white transition-colors">
+                  FAQ
                 </Link>
               </li>
               <li>
-                <Link href="/collections" className="hover:text-white transition-colors">
-                  Direct B2B & Bulk Enquiries
+                <Link href="/about" className="hover:text-white transition-colors">
+                  About EFBY
+                </Link>
+              </li>
+              <li>
+                <Link href="/contact" className="hover:text-white transition-colors">
+                  Contact Us
                 </Link>
               </li>
             </ul>

@@ -66,30 +66,29 @@ export default function Navbar() {
             </div>
 
             {/* Desktop Navigation Links */}
-            <nav className="hidden md:flex items-center space-x-7 text-xs font-semibold uppercase tracking-[0.15em] text-[#1C1512]">
+            <nav className="hidden md:flex items-center space-x-5 lg:space-x-6 text-xs font-semibold uppercase tracking-[0.14em] text-[#1C1512]">
               <Link href="/collections" className="hover:text-[#D9383A] transition-colors py-1 relative group">
-                All Collections
+                Collections
                 <span className="absolute bottom-0 left-0 w-0 h-[2px] bg-[#D9383A] transition-all duration-300 group-hover:w-full" />
               </Link>
-              <Link href="/collections/handbags" className="hover:text-[#D9383A] transition-colors py-1 relative group">
-                Handbags
+              <Link href="/manufacturing" className="hover:text-[#D9383A] transition-colors py-1 relative group">
+                Manufacturing
                 <span className="absolute bottom-0 left-0 w-0 h-[2px] bg-[#D9383A] transition-all duration-300 group-hover:w-full" />
               </Link>
-              <Link href="/collections/school-bags" className="hover:text-[#D9383A] transition-colors py-1 relative group">
-                School Bags
+              <Link href="/wholesale" className="hover:text-[#D9383A] transition-colors py-1 relative group">
+                Wholesale
                 <span className="absolute bottom-0 left-0 w-0 h-[2px] bg-[#D9383A] transition-all duration-300 group-hover:w-full" />
               </Link>
-              <Link href="/collections/trending" className="hover:text-[#D9383A] transition-colors py-1 relative group flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#D9383A] animate-pulse" />
-                Trending
+              <Link href="/export" className="hover:text-[#D9383A] transition-colors py-1 relative group">
+                Export
                 <span className="absolute bottom-0 left-0 w-0 h-[2px] bg-[#D9383A] transition-all duration-300 group-hover:w-full" />
               </Link>
-              <Link href="/collections/newly-launched" className="hover:text-[#D9383A] transition-colors py-1 relative group">
-                Newly Launched
+              <Link href="/faq" className="hover:text-[#D9383A] transition-colors py-1 relative group">
+                FAQ
                 <span className="absolute bottom-0 left-0 w-0 h-[2px] bg-[#D9383A] transition-all duration-300 group-hover:w-full" />
               </Link>
-              <Link href="/#about" className="hover:text-[#D9383A] transition-colors py-1 relative group text-[#5E524B]">
-                Heritage
+              <Link href="/about" className="hover:text-[#D9383A] transition-colors py-1 relative group text-[#5E524B]">
+                About
                 <span className="absolute bottom-0 left-0 w-0 h-[2px] bg-[#D9383A] transition-all duration-300 group-hover:w-full" />
               </Link>
             </nav>
@@ -160,11 +159,39 @@ export default function Navbar() {
                 Newly Launched
               </Link>
               <Link
-                href="/#about"
+                href="/manufacturing"
+                onClick={() => setMobileMenuOpen(false)}
+                className="px-3 py-2 rounded hover:bg-[#EFE9E1]"
+              >
+                Manufacturing
+              </Link>
+              <Link
+                href="/wholesale"
+                onClick={() => setMobileMenuOpen(false)}
+                className="px-3 py-2 rounded hover:bg-[#EFE9E1]"
+              >
+                Wholesale (No MOQ)
+              </Link>
+              <Link
+                href="/export"
+                onClick={() => setMobileMenuOpen(false)}
+                className="px-3 py-2 rounded hover:bg-[#EFE9E1]"
+              >
+                Export (UAE, Bahrain, Oman)
+              </Link>
+              <Link
+                href="/faq"
+                onClick={() => setMobileMenuOpen(false)}
+                className="px-3 py-2 rounded hover:bg-[#EFE9E1]"
+              >
+                FAQ
+              </Link>
+              <Link
+                href="/about"
                 onClick={() => setMobileMenuOpen(false)}
                 className="px-3 py-2 rounded hover:bg-[#EFE9E1] text-[#5E524B]"
               >
-                Heritage & Factory
+                About EFBY
               </Link>
               <div className="pt-2 border-t border-[#E5DED5]">
                 <Link
